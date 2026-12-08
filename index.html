@@ -1,572 +1,82 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#090911">
-<title>Plutana Proxy</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#080808">
+<title>Plutana Browser</title>
 <style>
-:root {
-  --bg:#090911;
-  --panel:#12121e;
-  --panel2:#191927;
-  --purple:#9872ff;
-  --text:#f7f5ff;
-  --muted:#9290a7;
-  --border:#29283b;
-}
-*{box-sizing:border-box}
-body{
-  margin:0;
-  min-height:100vh;
-  color:var(--text);
-  background:radial-gradient(ellipse at 50% -15%,#30204e,var(--bg) 58%);
-  font-family:Inter,system-ui,-apple-system,sans-serif
-}
-button,input{font:inherit}
-button{cursor:pointer}
-header{
-  height:70px;
-  padding:0 5%;
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  border-bottom:1px solid var(--border);
-  background:#0b0a13eF
-}
-.logo{font-size:22px;font-weight:900;letter-spacing:-1px}
-.logo span{color:var(--purple)}
-.header-actions{display:flex;gap:9px}
-.btn{
-  color:var(--text);
-  background:var(--panel2);
-  border:1px solid var(--border);
-  padding:10px 14px;
-  border-radius:10px
-}
-.btn:hover{border-color:var(--purple)}
-main{max-width:1120px;margin:auto;padding:65px 20px 40px}
-.hero{text-align:center;margin-bottom:35px}
-.tag{
-  display:inline-block;
-  border:1px solid #9872ff55;
-  background:#9872ff16;
-  color:#c5b2ff;
-  border-radius:30px;
-  padding:7px 13px;
-  font-size:12px
-}
-h1{
-  font-size:clamp(38px,7vw,64px);
-  letter-spacing:-3px;
-  margin:20px 0 10px
-}
-h1 span{
-  background:linear-gradient(100deg,#c3afff,#8057f1);
-  color:transparent;
-  background-clip:text
-}
-.subtitle{color:var(--muted);font-size:14px}
-.search-box{
-  max-width:850px;
-  margin:auto;
-  display:flex;
-  gap:8px;
-  padding:9px;
-  border:1px solid #614c8c;
-  background:#151421;
-  border-radius:16px;
-  box-shadow:0 15px 60px #0007,0 0 30px #9872ff15
-}
-.search-box input{
-  flex:1;
-  min-width:0;
-  background:transparent;
-  border:0;
-  outline:0;
-  color:white;
-  padding:13px;
-  font-size:15px
-}
-.go{
-  border:0;
-  border-radius:10px;
-  padding:0 25px;
-  color:white;
-  background:linear-gradient(135deg,#a989ff,#7149dc);
-  font-weight:800
-}
-.go:hover{filter:brightness(1.15)}
-.toolbar{
-  max-width:850px;
-  margin:13px auto 30px;
-  display:flex;
-  gap:8px;
-  flex-wrap:wrap
-}
-.toolbar button{font-size:13px}
-.message{
-  max-width:850px;
-  margin:12px auto;
-  min-height:18px;
-  color:#bca8ff;
-  font-size:12px
-}
-.status{
-  max-width:1050px;
-  margin:0 auto 12px;
-  display:flex;
-  justify-content:space-between;
-  color:var(--muted);
-  font-size:12px
-}
-.browser{
-  border:1px solid var(--border);
-  border-radius:15px;
-  overflow:hidden;
-  background:#11111a;
-  box-shadow:0 20px 60px #0005
-}
-.browser-top{
-  display:flex;
-  align-items:center;
-  gap:7px;
-  padding:12px;
-  background:#191827;
-  border-bottom:1px solid var(--border)
-}
-.dot{height:10px;width:10px;border-radius:50%;background:#655d77}
-.address{
-  flex:1;
-  min-width:0;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
-  background:#0c0c15;
-  border:1px solid var(--border);
-  padding:9px 12px;
-  border-radius:8px;
-  color:#c8c2db;
-  font-size:12px
-}
-.browser-content{
-  height:min(72vh,720px);
-  min-height:370px;
-  position:relative;
-  background:white
-}
-iframe{
-  display:block;
-  width:100%;
-  height:100%;
-  border:0;
-  background:white
-}
-.welcome{
-  position:absolute;
-  inset:0;
-  display:flex;
-  flex-direction:column;
-  justify-content:center;
-  align-items:center;
-  text-align:center;
-  background:#10101a;
-  padding:25px;
-  z-index:1
-}
-.symbol{font-size:55px;color:var(--purple)}
-.welcome h2{margin:15px 0 5px}
-.welcome p{color:var(--muted);font-size:14px;max-width:380px}
-.section{max-width:850px;margin:35px auto}
-.section h3{font-size:15px}
-.shortcuts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.shortcut{
-  background:var(--panel);
-  border:1px solid var(--border);
-  color:white;
-  border-radius:12px;
-  padding:18px;
-  text-align:left
-}
-.shortcut:hover{border-color:var(--purple)}
-.shortcut b{display:block;margin-bottom:6px}
-.shortcut small{color:var(--muted)}
-footer{
-  border-top:1px solid var(--border);
-  text-align:center;
-  padding:25px;
-  color:var(--muted);
-  font-size:12px
-}
-.modal{
-  position:fixed;
-  inset:0;
-  display:none;
-  align-items:center;
-  justify-content:center;
-  padding:18px;
-  background:#000b;
-  z-index:10
-}
-.modal.open{display:flex}
-.dialog{
-  width:100%;
-  max-width:440px;
-  padding:23px;
-  border:1px solid var(--border);
-  border-radius:16px;
-  background:#151421
-}
-.dialog h2{margin-top:0}
-.dialog p{font-size:13px;color:var(--muted);line-height:1.6}
-.dialog input{
-  width:100%;
-  padding:13px;
-  border-radius:9px;
-  border:1px solid var(--border);
-  background:#0b0b14;
-  color:white;
-  outline:0;
-  margin:10px 0
-}
-.dialog input:focus{border-color:var(--purple)}
-.dialog-actions{display:flex;gap:10px;margin-top:12px}
-.dialog-actions button{flex:1}
-.primary{
-  background:#8058e9;
-  border-color:#8058e9
-}
-@media(max-width:600px){
-  header{height:62px;padding:0 14px}
-  main{padding:45px 13px 25px}
-  h1{letter-spacing:-2px}
-  .search-box input{font-size:13px;padding:10px 5px}
-  .go{padding:0 15px}
-  .shortcuts{grid-template-columns:1fr}
-  .browser-content{height:65vh;min-height:330px}
-  .toolbar{gap:6px}
-  .btn{padding:9px 11px}
-}
+:root{color-scheme:dark;font-family:Inter,Arial,sans-serif;background:#080808;color:#f5f5f5}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:#080808}
+header{height:62px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid #252525}
+.brand{font-size:18px;font-weight:750;letter-spacing:-.7px}.brand span{color:#777}
+.status{font-size:11px;color:#aaa;display:flex;align-items:center;gap:8px}.status:before{content:"";width:7px;height:7px;border-radius:50%;background:#eee}
+main{max-width:1200px;margin:auto;padding:26px 18px 16px}
+.toolbar{display:flex;gap:8px;align-items:center}
+button,input{font:inherit}button{cursor:pointer;border:1px solid #303030;color:#eee;background:#151515;border-radius:9px;height:42px;min-width:42px;padding:0 12px}
+button:hover{background:#252525;border-color:#555}.address{display:flex;flex:1;min-width:0;height:42px;border:1px solid #303030;background:#121212;border-radius:9px;overflow:hidden}
+.address:focus-within{border-color:#888}.address input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#fff;padding:0 13px;font-size:14px}
+.go{background:#f2f2f2;color:#080808;border-color:#f2f2f2;font-weight:700}.go:hover{background:#ccc}
+.shortcuts{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 18px}.shortcuts button{height:33px;font-size:12px;color:#aaa;border-radius:7px;background:#101010}
+.browser{height:calc(100dvh - 178px);min-height:380px;border:1px solid #303030;border-radius:12px;overflow:hidden;background:#fff}
+.browser iframe{width:100%;height:100%;border:0;background:#fff}
+.welcome{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;color:#111;text-align:center;padding:25px}
+.welcome h1{font-size:30px;letter-spacing:-1.4px;margin:0 0 9px}.welcome p{color:#666;font-size:14px;margin:0}
+footer{color:#666;font-size:11px;text-align:center;padding:12px}
+@media(max-width:600px){header{padding:0 14px}main{padding:18px 10px 10px}.toolbar{gap:5px}button{min-width:37px;padding:0 9px}.browser{height:calc(100dvh - 170px);min-height:340px}.shortcuts{margin-bottom:12px}}
 </style>
 </head>
 <body>
-
-<header>
-  <div class="logo">PLUTANA<span>.</span></div>
-  <div class="header-actions">
-    <button class="btn" onclick="openSettings()">⚙ Settings</button>
-  </div>
-</header>
-
+<header><div class="brand">PLUTANA<span> / BROWSER</span></div><div class="status" id="status">Worker ready</div></header>
 <main>
-  <section class="hero">
-    <div class="tag">✦ PLUTANA NETWORK</div>
-    <h1>Browse without <span>limits.</span></h1>
-    <p class="subtitle">A cleaner web browsing experience.</p>
-  </section>
-
-  <form class="search-box" onsubmit="navigate(event)">
-    <input id="urlInput" placeholder="Search or enter a website..." autocomplete="off">
-    <button class="go" type="submit">GO ↗</button>
-  </form>
-
-  <div class="message" id="message"></div>
-
   <div class="toolbar">
-    <button class="btn" onclick="goBack()">← Back</button>
-    <button class="btn" onclick="goForward()">Forward →</button>
-    <button class="btn" onclick="reloadPage()">↻ Reload</button>
-    <button class="btn" onclick="home()">⌂ Home</button>
-    <button class="btn" onclick="openCurrent()">↗ New tab</button>
+    <button onclick="goBack()" title="Back" aria-label="Back">←</button>
+    <button onclick="goForward()" title="Forward" aria-label="Forward">→</button>
+    <button onclick="reloadPage()" title="Reload" aria-label="Reload">↻</button>
+    <div class="address"><input id="address" type="text" placeholder="Search or enter a website..." autocomplete="off" spellcheck="false"></div>
+    <button class="go" onclick="navigate()">Go</button>
   </div>
-
-  <div class="status">
-    <span id="connection">● Worker not configured</span>
-    <span>PLUTANA WEB</span>
+  <div class="shortcuts">
+    <button onclick="openSite('https://duckduckgo.com')">Search</button>
+    <button onclick="openSite('https://www.google.com')">Google</button>
+    <button onclick="openSite('https://github.com')">GitHub</button>
+    <button onclick="openSite('https://www.youtube.com')">YouTube</button>
   </div>
-
-  <section class="browser">
-    <div class="browser-top">
-      <div class="dot"></div>
-      <div class="dot"></div>
-      <div class="dot"></div>
-      <div class="address" id="address">Ready to browse</div>
-    </div>
-
-    <div class="browser-content">
-      <div class="welcome" id="welcome">
-        <div class="symbol">✦</div>
-        <h2>Welcome to Plutana</h2>
-        <p>Enter a website or search term above to start browsing.</p>
-      </div>
-
-      <iframe
-        id="browserFrame"
-        title="Plutana Browser"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals allow-pointer-lock allow-top-navigation-by-user-activation"
-        referrerpolicy="no-referrer"
-        allow="fullscreen"
-      ></iframe>
-    </div>
-  </section>
-
-  <section class="section">
-    <h3>Quick access</h3>
-    <div class="shortcuts">
-      <button class="shortcut" onclick="quick('https://www.google.com')">
-        <b>Google Search</b>
-        <small>Search the web</small>
-      </button>
-      <button class="shortcut" onclick="quick('https://www.wikipedia.org')">
-        <b>Wikipedia</b>
-        <small>Explore information</small>
-      </button>
-      <button class="shortcut" onclick="quick('https://www.youtube.com')">
-        <b>YouTube</b>
-        <small>Watch videos</small>
-      </button>
-    </div>
-  </section>
+  <div class="browser">
+    <div class="welcome" id="welcome"><h1>Browse freely.</h1><p>Enter a website or search something above.</p></div>
+    <iframe id="frame" title="Plutana web page" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals allow-pointer-lock allow-top-navigation-by-user-activation" referrerpolicy="no-referrer" style="display:none"></iframe>
+  </div>
 </main>
-
-<footer>
-  PLUTANA WEB PROXY · POWERED BY CLOUDFLARE WORKERS
-</footer>
-
-<div class="modal" id="settings">
-  <div class="dialog">
-    <h2>Proxy settings</h2>
-    <p>Enter your deployed Cloudflare Worker URL. Your setting is saved locally.</p>
-
-    <label for="workerInput">Cloudflare Worker URL</label>
-    <input id="workerInput" placeholder="https://your-worker.workers.dev">
-
-    <p>Example: https://your-worker.workers.dev</p>
-
-    <div class="dialog-actions">
-      <button class="btn" onclick="closeSettings()">Cancel</button>
-      <button class="btn primary" onclick="saveSettings()">Save Worker</button>
-    </div>
-
-    <p id="settingsMessage"></p>
-  </div>
-</div>
-
+<footer>PLUTANA BROWSER · SIMPLE AND CLEAN</footer>
 <script>
-const SEPARATOR = "------";
-const STORAGE_KEY = "plutana_worker_url";
-
-let workerURL = localStorage.getItem(STORAGE_KEY) || "";
-let currentTarget = "";
-
-const frame = document.getElementById("browserFrame");
-
-function normalizeWorker(value) {
-  value = value.trim();
-
-  if (!value) throw new Error("Enter your Worker URL.");
-
-  if (!/^https:\/\//i.test(value)) {
-    value = "https://" + value;
-  }
-
-  const parsed = new URL(value);
-
-  if (parsed.protocol !== "https:") {
-    throw new Error("Worker must use HTTPS.");
-  }
-
-  if (parsed.username || parsed.password ||
-      parsed.search || parsed.hash ||
-      parsed.pathname !== "/") {
-    throw new Error("Enter the Worker base URL only.");
-  }
-
-  return parsed.origin;
+const DEFAULT_WORKER_URL="https://shiny-night-3622.plutana-sch.workers.dev/";
+const workerURL=(localStorage.getItem("workerURL")||DEFAULT_WORKER_URL).replace(/\/+$/,"");
+let historyList=[],historyIndex=-1;
+function getTarget(value){
+  value=value.trim();if(!value)return null;
+  if(!/^[a-z][a-z0-9+.-]*:/i.test(value)&&!value.includes(".")&&!value.includes(" "))
+    return "https://duckduckgo.com/?q="+encodeURIComponent(value);
+  if(value.includes(" "))return "https://duckduckgo.com/?q="+encodeURIComponent(value);
+  try{return new URL(value.includes("://")?value:"https://"+value).href;}
+  catch{return "https://duckduckgo.com/?q="+encodeURIComponent(value);}
 }
-
-function updateStatus() {
-  const el = document.getElementById("connection");
-
-  if (workerURL) {
-    el.textContent = "● Worker configured";
-    el.style.color = "#a98aff";
-  } else {
-    el.textContent = "● Worker not configured";
-    el.style.color = "#ff8585";
-  }
+function proxyURL(target){return workerURL+"/proxy?url="+encodeURIComponent(target);}
+function loadTarget(target,addHistory){
+  if(addHistory){historyList=historyList.slice(0,historyIndex+1);historyList.push(target);historyIndex++;}
+  document.getElementById("address").value=target;
+  document.getElementById("welcome").style.display="none";
+  const frame=document.getElementById("frame");
+  frame.style.display="block";
+  document.getElementById("status").textContent="Loading";
+  frame.onload=()=>document.getElementById("status").textContent="Worker ready";
+  frame.src=proxyURL(target);
 }
-
-function showMessage(message) {
-  document.getElementById("message").textContent = message;
-}
-
-function openSettings() {
-  document.getElementById("workerInput").value = workerURL;
-  document.getElementById("settings").classList.add("open");
-}
-
-function closeSettings() {
-  document.getElementById("settings").classList.remove("open");
-}
-
-function saveSettings() {
-  try {
-    workerURL = normalizeWorker(
-      document.getElementById("workerInput").value
-    );
-
-    localStorage.setItem(STORAGE_KEY, workerURL);
-
-    updateStatus();
-    closeSettings();
-    showMessage("Worker saved successfully.");
-  } catch (error) {
-    document.getElementById("settingsMessage").textContent =
-      error.message;
-  }
-}
-
-function resolveTarget(value) {
-  value = value.trim();
-
-  if (!value) return null;
-
-  if (/^https?:\/\//i.test(value)) {
-    const url = new URL(value);
-
-    if (!["http:", "https:"].includes(url.protocol)) {
-      throw new Error("Unsupported URL protocol.");
-    }
-
-    return url.href;
-  }
-
-  if (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/i.test(value)) {
-    return new URL("https://" + value).href;
-  }
-
-  return "https://duckduckgo.com/?q=" +
-    encodeURIComponent(value);
-}
-
-function makeProxyURL(target) {
-  if (!workerURL) {
-    throw new Error("Set your Cloudflare Worker URL in Settings first.");
-  }
-
-  const parsed = new URL(target);
-
-  if (!["http:", "https:"].includes(parsed.protocol)) {
-    throw new Error("Only HTTP and HTTPS are supported.");
-  }
-
-  return workerURL + "/" + SEPARATOR + parsed.href;
-}
-
-function navigate(event) {
-  event.preventDefault();
-
-  try {
-    const target = resolveTarget(
-      document.getElementById("urlInput").value
-    );
-
-    if (target) loadTarget(target);
-  } catch (error) {
-    showMessage(error.message);
-  }
-}
-
-function loadTarget(target) {
-  try {
-    const proxy = makeProxyURL(target);
-
-    currentTarget = target;
-
-    document.getElementById("urlInput").value = target;
-    document.getElementById("address").textContent = target;
-    document.getElementById("welcome").style.display = "none";
-
-    showMessage("Loading website...");
-
-    frame.src = proxy;
-  } catch (error) {
-    showMessage(error.message);
-  }
-}
-
-function quick(url) {
-  loadTarget(url);
-}
-
-function home() {
-  frame.src = "about:blank";
-  currentTarget = "";
-
-  document.getElementById("welcome").style.display = "flex";
-  document.getElementById("address").textContent = "Ready to browse";
-  document.getElementById("urlInput").value = "";
-
-  showMessage("");
-}
-
-function goBack() {
-  try {
-    frame.contentWindow.history.back();
-  } catch {
-    showMessage("Unable to navigate backwards.");
-  }
-}
-
-function goForward() {
-  try {
-    frame.contentWindow.history.forward();
-  } catch {
-    showMessage("Unable to navigate forwards.");
-  }
-}
-
-function reloadPage() {
-  if (!currentTarget) return;
-
-  try {
-    frame.contentWindow.location.reload();
-  } catch {
-    loadTarget(currentTarget);
-  }
-}
-
-function openCurrent() {
-  if (!currentTarget) {
-    showMessage("Open a website first.");
-    return;
-  }
-
-  try {
-    window.open(
-      makeProxyURL(currentTarget),
-      "_blank",
-      "noopener"
-    );
-  } catch (error) {
-    showMessage(error.message);
-  }
-}
-
-frame.addEventListener("load", () => {
-  if (frame.src !== "about:blank") {
-    showMessage("Page loaded.");
-  }
-});
-
-updateStatus();
-
-if (!workerURL) {
-  setTimeout(openSettings, 500);
-}
+function navigate(){const target=getTarget(document.getElementById("address").value);if(target)loadTarget(target,true);}
+function openSite(url){document.getElementById("address").value=url;navigate();}
+function goBack(){if(historyIndex>0){historyIndex--;loadTarget(historyList[historyIndex],false);}}
+function goForward(){if(historyIndex<historyList.length-1){historyIndex++;loadTarget(historyList[historyIndex],false);}}
+function reloadPage(){const frame=document.getElementById("frame");if(frame.src){document.getElementById("status").textContent="Reloading";frame.src=frame.src;}}
+document.getElementById("address").addEventListener("keydown",e=>{if(e.key==="Enter")navigate();});
 </script>
-
 </body>
 </html>
