@@ -1,0 +1,163 @@
+name: Build Private Plutana Minecraft 1.16.5 Client
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-private-plutana-client.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plutana-private-client-build
+  cancel-in-progress: false
+
+jobs:
+  build-client:
+    name: Build private Plutana client on public hosted runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check required private-repository token is configured
+        shell: bash
+        env:
+          PLUTANA_PRIVATE_REPO_TOKEN: ${{ secrets.PLUTANA_PRIVATE_REPO_TOKEN }}
+        run: |
+          if [[ -z "${PLUTANA_PRIVATE_REPO_TOKEN}" ]]; then
+            echo "::error::Missing PLUTANA_PRIVATE_REPO_TOKEN. Add a fine-grained token secret to this public repository; grant it Contents: Read and write access to Plutana-eng-hash/1.16.5-Cli only."
+            exit 1
+          fi
+
+      - name: Check out private Plutana patch sources
+        uses: actions/checkout@v4
+        with:
+          repository: Plutana-eng-hash/1.16.5-Cli
+          ref: main
+          path: plutana-source
+          token: ${{ secrets.PLUTANA_PRIVATE_REPO_TOKEN }}
+          persist-credentials: false
+
+      - name: Check out Minecraft 1.16.5 MCP build environment
+        uses: actions/checkout@v4
+        with:
+          repository: Hexeption/MCP-Reborn
+          ref: 1.16
+          path: mcp
+
+      - name: Set up Java 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "8"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Decompile the real Minecraft 1.16.5 client source
+        working-directory: mcp
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace setup
+          test -f src/main/java/net/minecraft/client/Minecraft.java
+          test -f src/main/java/net/minecraft/client/gui/screen/IngameMenuScreen.java
+
+      - name: Install Plutana loading screen resources
+        working-directory: mcp
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src/main/resources/assets/plutana_client/textures/gui
+          cp ../plutana-source/src/main/resources/assets/plutana_client/textures/gui/loading_forest.png src/main/resources/assets/plutana_client/textures/gui/loading_forest.png
+          test -s src/main/resources/assets/plutana_client/textures/gui/loading_forest.png
+          cp ../plutana-source/src/main/resources/assets/plutana_client/textures/gui/dragon_egg.png src/main/resources/assets/plutana_client/textures/gui/dragon_egg.png
+          test -s src/main/resources/assets/plutana_client/textures/gui/dragon_egg.png
+
+      - name: Apply Plutana changes directly to Minecraft source
+        working-directory: mcp
+        shell: bash
+        run: |
+          set -euo pipefail
+          python ../plutana-source/tools/patch_minecraft_source.py src/main/java
+          python ../plutana-source/tools/patch_esp_combat.py src/main/java
+          python ../plutana-source/tools/patch_lunar_features.py src/main/java
+          python ../plutana-source/tools/patch_esp_features.py src/main/java
+          python ../plutana-source/tools/patch_enable_lan_multiplayer.py src/main/java
+          python ../plutana-source/tools/fix_loading_screen.py
+          test -f src/main/java/com/plutana/client/PlutanaScreen.java
+          test -f src/main/java/com/plutana/client/PlutanaLoadingScreen.java
+
+      - name: Compile and install the modified standalone client
+        working-directory: mcp
+        shell: bash
+        run: |
+          ./gradlew --no-daemon --stacktrace clean build installClient \
+            -PversionName=Plutana-1.16.5 \
+            -PmcDir="$GITHUB_WORKSPACE/dist/game"
+
+      - name: Verify the standalone client and package it
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          VERSION_DIR="dist/game/versions/Plutana-1.16.5"
+          test -s "$VERSION_DIR/Plutana-1.16.5.jar"
+          test -s "$VERSION_DIR/Plutana-1.16.5.json"
+          cp "$VERSION_DIR/Plutana-1.16.5.jar" dist/
+          cp "$VERSION_DIR/Plutana-1.16.5.json" dist/
+          python - <<'PY'
+          import json, zipfile
+          from pathlib import Path
+          jar = Path("dist/Plutana-1.16.5.jar")
+          meta = json.loads(Path("dist/Plutana-1.16.5.json").read_text())
+          assert meta["id"] == "Plutana-1.16.5", meta.get("id")
+          main = meta["mainClass"].replace(".", "/") + ".class"
+          with zipfile.ZipFile(jar) as z:
+              assert z.testzip() is None
+              names = set(z.namelist())
+              required = {
+                  main,
+                  "net/minecraft/client/Minecraft.class",
+                  "com/plutana/client/PlutanaScreen.class",
+                  "com/plutana/client/PlutanaSettings.class",
+                  "com/plutana/client/PlutanaHooks.class",
+                  "com/plutana/client/PlutanaLoadingScreen.class",
+                  "assets/plutana_client/textures/gui/loading_forest.png",
+                  "assets/plutana_client/textures/gui/dragon_egg.png",
+              }
+              missing = required - names
+              assert not missing, "Missing classes/resources: " + ", ".join(sorted(missing))
+              assert "fabric.mod.json" not in names, "This must not be a Fabric mod JAR"
+          assert "downloads" not in meta, "Custom version JSON must not download vanilla over the modified JAR"
+          with zipfile.ZipFile("dist/Plutana-1.16.5.zip", "w", zipfile.ZIP_DEFLATED) as z:
+              z.write("dist/Plutana-1.16.5.jar", "Plutana-1.16.5.jar")
+              z.write("dist/Plutana-1.16.5.json", "Plutana-1.16.5.json")
+          with zipfile.ZipFile("dist/Plutana-1.16.5.zip") as z:
+              assert set(z.namelist()) == {"Plutana-1.16.5.jar", "Plutana-1.16.5.json"}
+              assert z.testzip() is None
+          print("Verified standalone modified Minecraft 1.16.5 client and two-file ZIP")
+          PY
+
+      - name: Publish the verified build to the private Plutana repository
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: Plutana-eng-hash/1.16.5-Cli
+          token: ${{ secrets.PLUTANA_PRIVATE_REPO_TOKEN }}
+          tag_name: plutana-client-1.16.5-standalone
+          target_commitish: main
+          name: Plutana Client 1.16.5 (Standalone)
+          body: |
+            Modified Minecraft Java 1.16.5 standalone client.
+            The release contains the rebuilt client JAR, launcher JSON, and ZIP archive.
+            No Fabric Loader, Fabric API, mods folder, or separate mod JAR is required.
+          files: |
+            dist/Plutana-1.16.5.jar
+            dist/Plutana-1.16.5.json
+            dist/Plutana-1.16.5.zip
+          overwrite_files: true
+          make_latest: true
