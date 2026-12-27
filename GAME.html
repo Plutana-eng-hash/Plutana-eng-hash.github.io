@@ -1819,18 +1819,17 @@ function playerCollides(pos, height) {
 function updatePlayer(dt) {
   if (gameState !== 'playing') return;
 
-  const isSprinting = keys['ShiftLeft'] && player.stamina > 0 && !player.crouching;
-  if (isSprinting) {
-    player.stamina = Math.max(0, player.stamina - 25 * dt);
-  } else {
-    player.stamina = Math.min(100, player.stamina + 18 * dt);
-  }
+  const wantsSprint = keys['ShiftLeft'] || keys['ShiftRight'] || touchSprint;
+  const isSprinting = wantsSprint && player.stamina > 0 && !player.crouching;
+  if (isSprinting) player.stamina = Math.max(0, player.stamina - 25 * dt);
+  else player.stamina = Math.min(100, player.stamina + 18 * dt);
 
   if (flashlightOn) {
     battery = Math.max(0, battery - BATTERY_DRAIN * dt);
     if (battery <= 0) {
       flashlightOn = false;
       flashlight.intensity = 0;
+      showToast('Lamp battery depleted. It will recharge while switched off.');
     }
   } else {
     battery = Math.min(batteryMax, battery + BATTERY_RECHARGE * dt);
@@ -1843,12 +1842,10 @@ function updatePlayer(dt) {
   const cy = Math.cos(player.yaw);
   const fwdX = -sy, fwdZ = -cy;
   const rightX = cy, rightZ = -sy;
-
-  let mx = 0, mz = 0;
-  if (keys['KeyW']) { mx += fwdX; mz += fwdZ; }
-  if (keys['KeyS']) { mx -= fwdX; mz -= fwdZ; }
-  if (keys['KeyD']) { mx += rightX; mz += rightZ; }
-  if (keys['KeyA']) { mx -= rightX; mz -= rightZ; }
+  const forwardInput = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0) - touchMoveY;
+  const sideInput = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0) + touchMoveX;
+  let mx = fwdX * forwardInput + rightX * sideInput;
+  let mz = fwdZ * forwardInput + rightZ * sideInput;
 
   if (mx !== 0 || mz !== 0) {
     const len = Math.hypot(mx, mz);
@@ -1862,17 +1859,15 @@ function updatePlayer(dt) {
     player.vel.z = 0;
   }
 
-  if (keys['Space'] && player.onGround && !player.crouching) {
+  if ((keys['Space'] || touchJump) && player.onGround && !player.crouching) {
     player.vel.y = JUMP_VEL;
     player.onGround = false;
   }
 
   const prevX = player.pos.x;
   const prevZ = player.pos.z;
-
   player.pos.x += player.vel.x * dt;
   if (playerCollides(player.pos, PLAYER_HEIGHT)) player.pos.x = prevX;
-
   player.pos.z += player.vel.z * dt;
   if (playerCollides(player.pos, PLAYER_HEIGHT)) player.pos.z = prevZ;
 
@@ -1888,16 +1883,14 @@ function updatePlayer(dt) {
 
   let bob = 0;
   if (player.onGround && (Math.abs(player.vel.x) > 0.1 || Math.abs(player.vel.z) > 0.1)) {
-    player.bobTimer += dt * 8;
-    bob = Math.sin(player.bobTimer) * 0.03;
+    player.bobTimer += dt * (isSprinting ? 11 : 8);
+    bob = Math.sin(player.bobTimer) * (isSprinting ? 0.045 : 0.03);
   }
-
   camera.position.set(player.pos.x, player.pos.y + player.eyeHeight + bob, player.pos.z);
   camera.rotation.order = 'YXZ';
   camera.rotation.y = player.yaw;
   camera.rotation.x = player.pitch;
 }
-
 function updateAnchors(dt) {
   if (gameState !== 'playing') return;
 
