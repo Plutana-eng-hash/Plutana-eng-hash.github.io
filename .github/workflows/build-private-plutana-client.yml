@@ -1,5 +1,5 @@
-name: Build Private Plutana Minecraft 1.16.5 Client
-# Workflow is kept in the public controller repository to avoid private-repo hosted-runner billing blocks.
+name: Build Plutana Minecraft 1.16.5 Standalone Client
+# Public controller builds the now-public source repository on a GitHub-hosted runner.
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ on:
       - ".github/workflows/build-private-plutana-client.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: plutana-private-client-build
@@ -17,27 +17,16 @@ concurrency:
 
 jobs:
   build-client:
-    name: Build private Plutana client on public hosted runner
+    name: Build and verify standalone Plutana client
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Check required private-repository token is configured
-        shell: bash
-        env:
-          PLUTANA_PRIVATE_REPO_TOKEN: ${{ secrets.PLUTANA_PRIVATE_REPO_TOKEN }}
-        run: |
-          if [[ -z "${PLUTANA_PRIVATE_REPO_TOKEN}" ]]; then
-            echo "::error::Missing PLUTANA_PRIVATE_REPO_TOKEN. Add a fine-grained token secret to this public repository; grant it Contents: Read and write access to Plutana-eng-hash/1.16.5-Cli only."
-            exit 1
-          fi
-
-      - name: Check out private Plutana patch sources
+      - name: Check out Plutana source repository
         uses: actions/checkout@v4
         with:
           repository: Plutana-eng-hash/1.16.5-Cli
           ref: main
           path: plutana-source
-          token: ${{ secrets.PLUTANA_PRIVATE_REPO_TOKEN }}
           persist-credentials: false
 
       - name: Check out Minecraft 1.16.5 MCP build environment
@@ -144,11 +133,9 @@ jobs:
           print("Verified standalone modified Minecraft 1.16.5 client and two-file ZIP")
           PY
 
-      - name: Publish the verified build to the private Plutana repository
+      - name: Publish the verified build as a release
         uses: softprops/action-gh-release@v2
         with:
-          repository: Plutana-eng-hash/1.16.5-Cli
-          token: ${{ secrets.PLUTANA_PRIVATE_REPO_TOKEN }}
           tag_name: plutana-client-1.16.5-standalone
           target_commitish: main
           name: Plutana Client 1.16.5 (Standalone)
