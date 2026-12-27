@@ -1719,17 +1719,23 @@ function gameOver(win) {
   suspendAudio();
 }
 function shoot() {
-  if (gameState !== 'playing' || ammo <= 0 || fireTimer > 0) return;
+  if (gameState !== 'playing' || fireTimer > 0) return;
+  if (ammo <= 0) {
+    showToast('Ward-binder empty. Restore the wards to earn more ectoplasm.');
+    fireTimer = 0.6;
+    return;
+  }
   ammo--;
   fireTimer = FIRE_COOLDOWN;
+  weaponRecoil = 0.14;
+  muzzleTimer = 0.075;
+  playSfx('shot');
   updateHUD();
 
   raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
   raycaster.far = 30;
-
   const creatureHits = raycaster.intersectObjects(creatures, true);
   const wallHits = raycaster.intersectObjects(wallMeshes, false);
-
   const nearestCreature = creatureHits.length ? creatureHits[0] : null;
   const nearestWall = wallHits.length ? wallHits[0] : null;
 
@@ -1744,10 +1750,10 @@ function shoot() {
     spawnImpact(nearestWall.point);
   }
 }
-
 function damageCreature(creature, amount) {
   const data = creature.userData;
   data.hp -= amount;
+  playSfx('hit');
   if (data.hp <= 0) {
     killCreature(creature);
   } else {
@@ -1762,10 +1768,15 @@ function killCreature(creature) {
   const idx = creatures.indexOf(creature);
   if (idx !== -1) creatures.splice(idx, 1);
   kills++;
-  ecto += 1;
-  document.getElementById('ecto-count').textContent = ecto;
+  if (!creature.userData.rewarded) {
+    ecto += 1;
+    creature.userData.rewarded = true;
+    showToast('Manifestation banished · +1 ectoplasm.');
+  } else {
+    showToast('Manifestation dispersed.');
+  }
+  defeatedCreatures.push(creature);
   saveGame();
-  showToast('Ectoplasm collected.');
   updateHUD();
 }
 
