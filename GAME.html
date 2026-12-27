@@ -722,6 +722,15 @@ let currentWeapon = 'service', weaponInventory = {
 let reloadTimer = 0, isReloading = false, adsActive = false, weaponBob = 0;
 let perks = { vitality:false, quickHands:false, fleet:false, scavenger:false, secondWind:false };
 let playerDowns = 0;
+let armor=0, armorMax=100;
+let shockCharges=1, shockCooldown=0, shockEffects=[];
+let intelFound=[], intelBonusClaimed=false;
+const FIELD_REPORTS={
+  chapel:{title:'FIELD REPORT 01 · CHAPEL',text:'The first relay is not a power station. It is a lock. The signal does not call the dead here; it keeps something worse from answering.'},
+  water:{title:'FIELD REPORT 02 · WATERWORKS',text:'The water is black below the intake. We shut the pumps down, but the pipes keep knocking from the inside. Do not follow the sound underground.'},
+  lumber:{title:'FIELD REPORT 03 · LUMBER YARD',text:'The county road loops back on itself after sundown. The tower is still visible from every ridge, but the distance never gets shorter.'},
+  tower:{title:'FIELD REPORT 04 · RADIO TOWER',text:'If anyone receives this: the Warden is tied to the broadcast. Cut the signal and it loses its grip. Keep the three relays lit, then finish the transmission.'}
+};
 
 function difficultyProfile() {
   return DIFFICULTIES[difficulty] || DIFFICULTIES.standard;
@@ -746,6 +755,8 @@ function loadSave() {
     wins = Math.max(0, Math.floor(Number(data.wins) || 0));
     bestTime = Number.isFinite(data.bestTime) && data.bestTime > 0 ? data.bestTime : 0;
     salvage = Math.max(0, Math.floor(Number(data.salvage) || 0));
+    intelFound = Array.isArray(data.intelFound) ? data.intelFound.filter(id=>Object.prototype.hasOwnProperty.call(FIELD_REPORTS,id)) : [];
+    intelBonusClaimed = data.intelBonusClaimed===true;
     if(data.weapons && typeof data.weapons==='object') {
       for(const [key,saved] of Object.entries(data.weapons)) {
         if(!weaponInventory[key] || !saved || typeof saved!=='object') continue;
@@ -766,7 +777,7 @@ function saveGame() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       ecto, upgrades, difficulty, mouseSensitivity, audioEnabled,
-      runsPlayed, wins, bestTime, salvage,
+      runsPlayed, wins, bestTime, salvage, intelFound, intelBonusClaimed,
       weapons:Object.fromEntries(Object.entries(weaponInventory).map(([key,w])=>[key,{unlocked:w.unlocked,tier:w.tier,damage:w.damage,magazine:w.magazine,ammo:w.ammo,reserve:w.reserve,maxReserve:w.maxReserve}]))
     }));
   } catch (e) {}
@@ -1270,10 +1281,14 @@ function addStation(kind,name,x,z,color,cost=0,description='') {
 
 function addWorldPickup(kind,x,z,amount=1) {
   const group=new THREE.Group();
-  const colors={ammo:0xd08b39,medkit:0xb94b3e,salvage:0x7f9b9c,essence:0x73b9c2,battery:0xd5b75e};
+  const colors={ammo:0xd08b39,medkit:0xb94b3e,salvage:0x7f9b9c,essence:0x73b9c2,battery:0xd5b75e,shock:0x74d8e5,intel:0xd7c17a};
   const mat=new THREE.MeshStandardMaterial({color:colors[kind]||0xd0b37c,emissive:colors[kind]||0xd0b37c,emissiveIntensity:0.2,metalness:0.28,roughness:0.55});
-  const body=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.48,0.5),mat);
-  body.position.y=0.34; group.add(body);
+  const body=kind==='intel'
+    ? new THREE.Mesh(new THREE.OctahedronGeometry(0.34,0),mat)
+    : new THREE.Mesh(new THREE.BoxGeometry(0.62,0.48,0.5),mat);
+  body.position.y=kind==='intel'?0.78:0.34;
+  if(kind==='intel')body.scale.set(0.82,1.3,0.42);
+  group.add(body);
   const strap=new THREE.Mesh(new THREE.BoxGeometry(0.68,0.07,0.12),new THREE.MeshStandardMaterial({color:0x252a2a,roughness:0.8}));
   strap.position.y=0.42; group.add(strap);
   if(kind==='medkit'){
@@ -1286,7 +1301,10 @@ function addWorldPickup(kind,x,z,amount=1) {
   const glow=new THREE.PointLight(colors[kind]||0xd0b37c,0.5,4,2);
   glow.position.y=0.5; group.add(glow);
   group.position.set(x,0,z); scene.add(group);
-  worldPickups.push({kind,amount,group,position:group.position,available:true,respawn:0,phase:Math.random()*6});
+  const id=kind==='intel'?(arguments.length>4?arguments[4]:null):null;
+  const alreadyFound=id && intelFound.includes(id);
+  group.visible=!alreadyFound;
+  worldPickups.push({kind,amount,id,group,position:group.position,available:!alreadyFound,respawn:0,phase:Math.random()*6});
 }
 
 function spawnWorldStations() {
@@ -1308,25 +1326,30 @@ function spawnWorldStations() {
     ['ammo',48,-48,1],['battery',62,-48,1],['salvage',61,-39,2],
     ['medkit',-49,60,1],['ammo',-62,48,1],['salvage',-47,48,2],
     ['essence',30,25,2],['ammo',-30,-19,1],['medkit',22,35,1],
-    ['salvage',-22,33,2],['battery',37,-18,1],['essence',-32,14,2]
+    ['salvage',-22,33,2],['battery',37,-18,1],['essence',-32,14,2],
+    ['shock',-37,-22,1],['shock',43,33,1]
   ];
   pickupDefs.forEach(d=>addWorldPickup(...d));
+  addWorldPickup('intel',-55,-51,1,'chapel');
+  addWorldPickup('intel',60,-48,1,'water');
+  addWorldPickup('intel',-61,59,1,'lumber');
+  addWorldPickup('intel',55,58,1,'tower');
 }
 
 function collectWorldPickup(pickup) {
-  if (!pickup.available) return;
+  if(!pickup.available)return;
   pickup.available=false;
   pickup.group.visible=false;
   pickup.respawn=48;
   switch(pickup.kind){
-    case 'ammo': {
+    case 'ammo':{
       const weapon=weaponInventory[currentWeapon];
       const gain=Math.min(weapon.maxReserve-weapon.reserve,Math.ceil(weapon.magazine*1.7));
       weapon.reserve+=gain;
       showToast(gain>0?`Ammo recovered · +${gain} rounds.`:'Ammo cache found. Your reserves are full.');
       break;
     }
-    case 'medkit': {
+    case 'medkit':{
       const maxHealth=player.maxHealth||100;
       const heal=Math.min(maxHealth-player.health,42);
       player.health+=heal;
@@ -1345,10 +1368,30 @@ function collectWorldPickup(pickup) {
       battery=Math.min(batteryMax,battery+35);
       showToast('Battery cell recovered · +35% charge.');
       break;
+    case 'shock':
+      shockCharges=Math.min(3,shockCharges+pickup.amount);
+      showToast(`Shock charge recovered · ${shockCharges} ready.`);
+      break;
+    case 'intel':{
+      if(pickup.id && !intelFound.includes(pickup.id)){
+        intelFound.push(pickup.id);
+        ecto+=125;
+        const report=FIELD_REPORTS[pickup.id];
+        showToast(`${report.title} · +125 Essence. ${report.text}`);
+        if(intelFound.length===4 && !intelBonusClaimed){
+          intelBonusClaimed=true;
+          ecto+=400;
+          showToast('COUNTY INVESTIGATION COMPLETE · +400 bonus Essence.');
+        }
+      }
+      break;
+    }
   }
   updateHUD();
+  updateMinimap();
   saveGame();
 }
+
 
 function useWorldStation(station) {
   if (!station || interactCooldown>0) return;
