@@ -122,6 +122,7 @@
   .bar-fill { height: 100%; border-radius: 3px; transition: width 0.2s; }
   #health-fill { background: #c0392b; }
   #stamina-fill { background: #27ae60; }
+  #armor-fill { background: #69aeb6; }
   #battery-fill { background: #e6a817; }
 
   #ammo-box {
@@ -567,6 +568,10 @@
       <div class="bar-wrap">
         <span class="bar-label">Health</span>
         <div class="bar-bg"><div id="health-fill" class="bar-fill" style="width:100%"></div></div>
+      </div>
+      <div class="bar-wrap">
+        <span class="bar-label">Armor</span>
+        <div class="bar-bg"><div id="armor-fill" class="bar-fill" style="width:0%"></div></div>
       </div>
       <div class="bar-wrap">
         <span class="bar-label">Stamina</span>
@@ -1258,7 +1263,7 @@ function spawnAnchors() {
 }
 
 
-function addStation(kind,name,x,z,color,cost=0,description='') {
+function addStation(kind,name,x,z,color,cost=0,description='',scrapCost=0) {
   const group = new THREE.Group();
   const baseMat = new THREE.MeshStandardMaterial({ color:0x282d30, metalness:0.72, roughness:0.34 });
   const glowMat = new THREE.MeshStandardMaterial({ color, emissive:color, emissiveIntensity:1.8, metalness:0.2, roughness:0.24 });
@@ -1274,7 +1279,7 @@ function addStation(kind,name,x,z,color,cost=0,description='') {
   light.position.y=2.1; group.add(light);
   group.position.set(x,0,z);
   scene.add(group);
-  const station={kind,name,cost,description,position:group.position,group,orb,ring,light,purchased:false,available:true};
+  const station={kind,name,cost,scrapCost,description,position:group.position,group,orb,ring,light,purchased:false,available:true};
   worldStations.push(station);
   return station;
 }
@@ -1318,6 +1323,7 @@ function spawnWorldStations() {
   addStation('fleet','STAMIN-UP',10,-4,0x77bd7d,110,'Move and recover stamina faster');
   addStation('scavenger','SCAVENGER',10,1,0x87b5c4,140,'Earn more Essence and salvage');
   addStation('secondWind','SECOND WIND',-13,-1,0xc76d73,220,'One emergency recovery when you fall');
+  addStation('armor','ARMOR BENCH',-15,-1,0x76aeb0,0,'Trade scrap for protective plating',5);
   addStation('ammo','AMMO DEPOT',2,10,0xc78e51,90,'Refill ammunition');
   addStation('seal','RADIO TOWER · FINAL TRANSMISSION',55,55,0x9d86df,0,'Restore all relays, then activate the transmitter');
 
@@ -1409,6 +1415,17 @@ function useWorldStation(station) {
     return;
   }
   if (station.purchased) { showToast('This field station has already been used.'); return; }
+  if(station.kind==='armor'){
+    if(salvage<station.scrapCost){showToast(`Need ${station.scrapCost-salvage} more Salvage.`);return;}
+    salvage-=station.scrapCost;
+    armor=Math.min(armorMax,armor+55);
+    station.purchased=false;
+    station.orb.material.emissiveIntensity=1.8;
+    station.light.intensity=1.1;
+    interactCooldown=0.9;
+    showToast(`Armor plated · ${Math.round(armor)} / ${armorMax}. Scrap remaining: ${salvage}.`);
+    saveGame();updateHUD();return;
+  }
   if (ecto<cost) {
     showToast(`Need ${cost-ecto} more Essence.`);
     return;
@@ -1478,6 +1495,7 @@ function useWorldStation(station) {
 function updateWorldInteractables(dt) {
   if (interactCooldown>0) interactCooldown-=dt;
   for (const pickup of worldPickups) {
+    if(pickup.kind==='intel' && intelFound.includes(pickup.id))continue;
     if (!pickup.available) {
       pickup.respawn-=dt;
       if (pickup.respawn<=0) {
@@ -1517,6 +1535,7 @@ function updateWorldInteractables(dt) {
 
 function stationPrompt(station) {
   if (station.kind==='seal') return litAnchors>=ANCHOR_COUNT?'Activate the final transmission':'Transmitter offline · restore all relays';
+  if(station.scrapCost)return `${station.name} · ${station.scrapCost} Salvage`;
   return `${station.name} · ${station.cost} Essence`;
 }
 
@@ -2340,6 +2359,7 @@ function startGame() {
 
   perks={vitality:false,quickHands:false,fleet:false,scavenger:false,secondWind:false};
   player.pos.set(0,0,0);player.vel.set(0,0,0);
+  armor=0;shockCharges=1;shockCooldown=0;shockEffects=[];
   player.yaw=0;player.pitch=0;player.maxHealth=100;player.health=100;player.stamina=100;
   player.crouching=false;player.eyeHeight=1.65;
   batteryMax=currentBatteryMax();battery=batteryMax;
@@ -2369,7 +2389,10 @@ function startGame() {
   for(const station of worldStations){
     station.purchased=false;station.orb.material.emissiveIntensity=1.8;station.light.intensity=1.1;
   }
-  for(const pickup of worldPickups){pickup.available=true;pickup.respawn=0;pickup.group.visible=true;}
+  for(const pickup of worldPickups){
+    const collected=pickup.kind==='intel' && intelFound.includes(pickup.id);
+    pickup.available=!collected;pickup.respawn=0;pickup.group.visible=!collected;
+  }
   document.getElementById('objective-text').textContent='Travel to the Chapel Relay in the northwest and restore it.';
   document.getElementById('beacon-readout').textContent='FIELD RELAY · SEARCHING';
   document.getElementById('round-count').textContent='00';
@@ -2978,7 +3001,13 @@ function checkLineOfSight(fromPos, toPos) {
 
 function damagePlayer(amount) {
   if(gameState!=='playing')return;
-  player.health=Math.max(0,player.health-amount);
+  let incoming=amount;
+  if(armor>0){
+    const absorbed=Math.min(armor,incoming*0.68);
+    armor-=absorbed;
+    incoming-=absorbed;
+  }
+  player.health=Math.max(0,player.health-incoming);
   updateHUD();
   flashDamage();
   playSfx('damage');
@@ -2987,9 +3016,7 @@ function damagePlayer(amount) {
     player.health=Math.min(player.maxHealth||100,48);
     player.stamina=100;
     showToast('SECOND WIND · you refused to fall.');
-    updateHUD();
-    saveGame();
-    return;
+    updateHUD();saveGame();return;
   }
   if(player.health<=0)gameOver(false);
 }
@@ -3016,6 +3043,12 @@ function updateHUD() {
   document.getElementById('battery-fill').style.width=`${batteryMax>0?Math.max(0,battery/batteryMax)*100:0}%`;
   document.getElementById('ecto-count').textContent=ecto;
   document.getElementById('salvage-count').textContent=salvage;
+  const armorFill=document.getElementById('armor-fill');
+  if(armorFill)armorFill.style.width=`${Math.max(0,armor/armorMax*100)}%`;
+  const shockCount=document.getElementById('shock-count');
+  if(shockCount)shockCount.textContent=String(shockCharges);
+  const fieldCount=document.getElementById('field-report-count');
+  if(fieldCount)fieldCount.textContent=`${intelFound.length} / 4`;
   const health=document.getElementById('health-fill');
   if(health)health.style.filter=player.health<30?'brightness(1.5)':'none';
   updateAmmoReadout();
