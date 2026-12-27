@@ -1,0 +1,1605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Sealing — House of Shadows</title>
+<style>
+  html, body {
+    margin: 0; overflow: hidden; background: #000;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: #e0e0e0; cursor: none; user-select: none;
+  }
+  canvas { display: block; position: fixed; inset: 0; z-index: 0; }
+  #ui { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+  #hud { position: absolute; inset: 0; display: none; pointer-events: none; }
+  #hud.active { display: block; }
+  #hud * { pointer-events: none; }
+
+  .screen {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: rgba(0, 0, 0, 0.88);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    pointer-events: auto;
+    transition: opacity 0.35s;
+    z-index: 20;
+  }
+  .screen.hidden { opacity: 0; pointer-events: none; }
+
+  .screen h1 {
+    font-size: clamp(2rem, 5.5vw, 3.6rem);
+    font-weight: 300; letter-spacing: 0.18em;
+    margin: 0 0 0.2em; color: #f0e6d3;
+    text-shadow: 0 0 30px rgba(255, 180, 80, 0.35);
+  }
+  .screen h2 {
+    font-size: clamp(0.85rem, 1.8vw, 1.1rem);
+    font-weight: 300; letter-spacing: 0.35em;
+    color: #9a8c7a; margin: 0 0 1.6em; text-transform: uppercase;
+  }
+  .screen p {
+    max-width: 520px; text-align: center;
+    line-height: 1.7; color: #b0a89e;
+    font-size: 0.93rem; margin: 0.35em 0;
+  }
+  .screen .btn {
+    pointer-events: auto;
+    margin-top: 1.8em;
+    padding: 0.9em 2.8em;
+    background: transparent;
+    border: 1px solid #f0e6d3;
+    color: #f0e6d3;
+    font-size: 1rem; letter-spacing: 0.2em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.25s, color 0.25s;
+    font-family: inherit;
+  }
+  .screen .btn:hover { background: #f0e6d3; color: #050505; }
+  .screen .hint {
+    margin-top: 1.6em; font-size: 0.78rem;
+    color: #6a6258; letter-spacing: 0.08em;
+  }
+  .screen .hint kbd {
+    background: #222; border: 1px solid #444;
+    padding: 2px 7px; border-radius: 3px;
+    font-family: inherit; margin: 0 2px;
+  }
+  .upgrade-row {
+    display: flex; gap: 12px; margin-top: 1.2em;
+  }
+  .upgrade-btn {
+    pointer-events: auto;
+    background: rgba(240, 230, 211, 0.08);
+    border: 1px solid rgba(240, 230, 211, 0.3);
+    color: #f0e6d3;
+    padding: 0.6em 1.4em;
+    font-size: 0.82rem;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.2s;
+  }
+  .upgrade-btn:hover { background: rgba(240, 230, 211, 0.2); }
+  .upgrade-btn:disabled {
+    opacity: 0.35; cursor: default; pointer-events: none;
+  }
+
+  #crosshair {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 22px; height: 22px; opacity: 0.7;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute; background: #f0e6d3;
+  }
+  #crosshair::before {
+    width: 2px; height: 100%; left: 50%; transform: translateX(-50%);
+  }
+  #crosshair::after {
+    height: 2px; width: 100%; top: 50%; transform: translateY(-50%);
+  }
+
+  #vitals {
+    position: absolute; bottom: 28px; left: 28px;
+    display: flex; flex-direction: column; gap: 10px; width: 220px;
+  }
+  .bar-wrap { display: flex; align-items: center; gap: 10px; }
+  .bar-label {
+    font-size: 0.7rem; letter-spacing: 0.15em;
+    text-transform: uppercase; color: #9a8c7a;
+    width: 60px; flex-shrink: 0;
+  }
+  .bar-bg {
+    flex: 1; height: 6px; background: rgba(255, 255, 255, 0.1);
+    border-radius: 3px; overflow: hidden;
+  }
+  .bar-fill { height: 100%; border-radius: 3px; transition: width 0.2s; }
+  #health-fill { background: #c0392b; }
+  #stamina-fill { background: #27ae60; }
+  #battery-fill { background: #e6a817; }
+
+  #ammo-box {
+    position: absolute; bottom: 28px; right: 28px; text-align: right;
+  }
+  #ammo-count {
+    font-size: 2.2rem; font-weight: 300; color: #f0e6d3; line-height: 1;
+  }
+  #ammo-label {
+    font-size: 0.7rem; letter-spacing: 0.2em;
+    color: #9a8c7a; text-transform: uppercase; margin-top: 4px;
+  }
+
+  #objective-box {
+    position: absolute; top: 28px; left: 28px;
+    max-width: 300px;
+  }
+  #objective-title {
+    font-size: 0.68rem; letter-spacing: 0.25em;
+    color: #9a8c7a; text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  #objective-text {
+    font-size: 0.95rem; color: #f0e6d3;
+    line-height: 1.5; letter-spacing: 0.03em;
+  }
+  #anchor-progress {
+    margin-top: 8px; display: flex; gap: 6px;
+  }
+  .anchor-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: rgba(240, 230, 211, 0.2);
+    border: 1px solid rgba(240, 230, 211, 0.4);
+  }
+  .anchor-dot.lit {
+    background: #ffaa55;
+    box-shadow: 0 0 10px #ffaa55;
+  }
+  .anchor-dot.channeling {
+    background: #ffcc00;
+    animation: pulse 0.8s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  #hunt-timer {
+    position: absolute; top: 28px; left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    display: none;
+  }
+  #hunt-timer.active { display: block; }
+  #hunt-timer .label {
+    font-size: 0.65rem; letter-spacing: 0.3em;
+    color: #c0392b; text-transform: uppercase;
+  }
+  #hunt-timer .time {
+    font-size: 2rem; font-weight: 300;
+    color: #f0e6d3; letter-spacing: 0.05em;
+  }
+
+  #interact-prompt {
+    position: absolute; top: 58%; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.75);
+    border: 1px solid rgba(240, 230, 211, 0.3);
+    padding: 0.6em 1.6em;
+    font-size: 0.88rem; letter-spacing: 0.1em;
+    color: #f0e6d3;
+    opacity: 0; transition: opacity 0.2s;
+  }
+  #interact-prompt.show { opacity: 1; }
+  #interact-prompt kbd {
+    background: #333; border: 1px solid #666;
+    padding: 2px 8px; border-radius: 3px;
+    font-family: inherit; margin: 0 3px;
+  }
+
+  #channel-bar {
+    position: absolute; bottom: 120px; left: 50%;
+    transform: translateX(-50%);
+    width: 220px; height: 8px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 4px; overflow: hidden;
+    display: none;
+  }
+  #channel-bar.active { display: block; }
+  #channel-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #e6a817, #ffdd66);
+    border-radius: 4px;
+  }
+
+  #ectoplasm {
+    position: absolute; bottom: 28px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.82rem; letter-spacing: 0.12em;
+    color: #9a8c7a;
+    text-align: center;
+  }
+  #ectoplasm span { color: #7ec880; font-weight: 500; }
+
+  #vignette {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.65) 100%);
+  }
+
+  #hitmarker {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%) scale(0.6);
+    width: 30px; height: 30px; opacity: 0;
+    transition: opacity 0.12s, transform 0.12s;
+  }
+  #hitmarker::before, #hitmarker::after {
+    content: ''; position: absolute; background: #e74c3c;
+  }
+  #hitmarker::before {
+    width: 2px; height: 100%; left: 50%;
+    transform: translateX(-50%) rotate(45deg);
+  }
+  #hitmarker::after {
+    height: 2px; width: 100%; top: 50%;
+    transform: translateY(-50%) rotate(45deg);
+  }
+  #hitmarker.show {
+    opacity: 1; transform: translate(-50%, -50%) scale(1);
+  }
+
+  #damage-flash {
+    position: absolute; inset: 0;
+    background: rgba(192, 57, 43, 0.35);
+    opacity: 0; transition: opacity 0.25s;
+  }
+  #damage-flash.show { opacity: 1; }
+
+  #toast {
+    position: absolute; top: 14%; left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.8);
+    border: 1px solid rgba(240, 230, 211, 0.3);
+    padding: 0.65em 1.8em;
+    font-size: 0.9rem; letter-spacing: 0.08em;
+    color: #f0e6d3;
+    opacity: 0; transition: opacity 0.4s;
+    pointer-events: none;
+    border-radius: 2px;
+    max-width: 80vw; text-align: center;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <div id="start-screen" class="screen">
+    <h1>THE SEALING</h1>
+    <h2>House of Shadows</h2>
+    <p>Something has broken through in this house. Bullets only stagger the manifestations.<br>
+       Find the three ritual anchors. Light them. Survive the hunt. Seal the breach before dawn.</p>
+    <button id="start-btn" class="btn" type="button">Begin the Hunt</button>
+    <div class="hint">
+      <kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Shift</kbd> sprint<br>
+      <kbd>Space</kbd> jump · <kbd>E</kbd> interact/light · <kbd>F</kbd> flashlight · <kbd>Click</kbd> shoot · <kbd>Esc</kbd> pause
+    </div>
+  </div>
+
+  <div id="pause-screen" class="screen hidden">
+    <h1>PAUSED</h1>
+    <p>The breach waits.</p>
+    <button id="resume-btn" class="btn" type="button">Resume</button>
+    <div class="hint"><kbd>Esc</kbd> to resume</div>
+  </div>
+
+  <div id="gameover-screen" class="screen hidden">
+    <h1 id="gameover-title">YOU DIED</h1>
+    <p id="gameover-msg">The manifestations consumed you.</p>
+    <button id="restart-btn" class="btn" type="button">Try Again</button>
+    <div id="upgrade-area" style="display:none; margin-top:1.4em;">
+      <p style="margin-bottom:0.2em; font-size:0.8rem; color:#9a8c7a; letter-spacing:0.15em;">
+        ECTOPLASM EARNED — SPEND IT BEFORE THE NEXT RUN
+      </p>
+      <div class="upgrade-row">
+        <button id="upg-ammo" class="upgrade-btn" type="button">+4 Ammo (2 ecto)</button>
+        <button id="upg-battery" class="upgrade-btn" type="button">+30s Battery (2 ecto)</button>
+        <button id="upg-channel" class="upgrade-btn" type="button">Faster Channel (3 ecto)</button>
+      </div>
+      <p id="ecto-display" style="margin-top:0.8em; font-size:0.85rem; color:#7ec880;"></p>
+    </div>
+  </div>
+
+  <div id="hud">
+    <div id="crosshair"></div>
+    <div id="vignette"></div>
+    <div id="damage-flash"></div>
+    <div id="hitmarker"></div>
+    <div id="toast"></div>
+
+    <div id="objective-box">
+      <div id="objective-title">Objective</div>
+      <div id="objective-text">Find and light the ritual anchors.</div>
+      <div id="anchor-progress">
+        <div class="anchor-dot" id="anchor-dot-0"></div>
+        <div class="anchor-dot" id="anchor-dot-1"></div>
+        <div class="anchor-dot" id="anchor-dot-2"></div>
+      </div>
+    </div>
+
+    <div id="hunt-timer">
+      <div class="label">HUNT PHASE</div>
+      <div class="time" id="hunt-time">20.0</div>
+    </div>
+
+    <div id="interact-prompt">
+      Hold <kbd>E</kbd> to light the anchor
+    </div>
+
+    <div id="channel-bar">
+      <div id="channel-fill"></div>
+    </div>
+
+    <div id="vitals">
+      <div class="bar-wrap">
+        <span class="bar-label">Health</span>
+        <div class="bar-bg"><div id="health-fill" class="bar-fill" style="width:100%"></div></div>
+      </div>
+      <div class="bar-wrap">
+        <span class="bar-label">Stamina</span>
+        <div class="bar-bg"><div id="stamina-fill" class="bar-fill" style="width:100%"></div></div>
+      </div>
+      <div class="bar-wrap">
+        <span class="bar-label">Battery</span>
+        <div class="bar-bg"><div id="battery-fill" class="bar-fill" style="width:100%"></div></div>
+      </div>
+    </div>
+
+    <div id="ectoplasm">
+      Ectoplasm: <span id="ecto-count">0</span>
+    </div>
+
+    <div id="ammo-box">
+      <div id="ammo-count">12</div>
+      <div id="ammo-label">Ammo</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var pending = {};
+    function wire(id, name) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof window[name] === 'function') {
+          window[name]();
+        } else {
+          pending[name] = true;
+        }
+      });
+    }
+    wire('start-btn', '__startGame');
+    wire('resume-btn', '__resumeGame');
+    wire('restart-btn', '__restartGame');
+    wire('upg-ammo', '__buyAmmo');
+    wire('upg-battery', '__buyBattery');
+    wire('upg-channel', '__buyChannel');
+    window.__flushPending = function () {
+      for (var k in pending) {
+        if (typeof window[k] === 'function') window[k]();
+      }
+      pending = {};
+    };
+  })();
+</script>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+const GRAVITY = 28;
+const PLAYER_HEIGHT = 1.75;
+const PLAYER_RADIUS = 0.35;
+const MOVE_SPEED = 5.5;
+const SPRINT_MULT = 1.7;
+const JUMP_VEL = 9.5;
+const MOUSE_SENS = 0.0022;
+
+const BASE_AMMO = 12;
+const FIRE_COOLDOWN = 0.35;
+const BULLET_DAMAGE = 1;
+const STAGGER_TIME = 3.5;
+
+const CREATURE_COUNT = 6;
+const CREATURE_HP = 3;
+
+const ANCHOR_COUNT = 3;
+const CHANNEL_TIME_BASE = 5.0;
+const HUNT_DURATION = 20.0;
+
+const BATTERY_DRAIN = 100 / 120;
+const BATTERY_RECHARGE = 100 / 180;
+
+const STORE_KEY = 'sealing_save_v1';
+
+let scene, camera, renderer, clock;
+let player;
+let creatures = [];
+let colliders = [];
+let wallMeshes = [];
+let lights = [];
+let flashlight;
+let flashlightOn = true;
+let battery = 100;
+let batteryMax = 100;
+let gameState = 'menu';
+let kills = 0;
+let ammo = BASE_AMMO;
+let fireTimer = 0;
+let raycaster = new THREE.Raycaster();
+let pointerLocked = false;
+let ecto = 0;
+
+let anchors = [];
+let litAnchors = 0;
+let huntPhase = false;
+let huntTimer = 0;
+let channeling = false;
+let channelProgress = 0;
+let channelAnchor = null;
+let nearestAnchor = null;
+
+let upgrades = { ammo: 0, battery: 0, channel: 0 };
+
+function loadSave() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    ecto = data.ecto || 0;
+    upgrades = data.upgrades || { ammo: 0, battery: 0, channel: 0 };
+  } catch (e) {}
+}
+
+function saveGame() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify({ ecto, upgrades }));
+  } catch (e) {}
+}
+
+function currentAmmoMax() {
+  return BASE_AMMO + upgrades.ammo * 4;
+}
+
+function currentBatteryMax() {
+  return 100 + upgrades.battery * 30;
+}
+
+function currentChannelTime() {
+  return Math.max(2.0, CHANNEL_TIME_BASE - upgrades.channel * 1.2);
+}
+
+function init() {
+  loadSave();
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a0a12);
+  scene.fog = new THREE.FogExp2(0x0a0a12, 0.018);
+
+  camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 200);
+  camera.position.set(0, 1.65, 0);
+  camera.rotation.order = 'YXZ';
+
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.25;
+  document.body.appendChild(renderer.domElement);
+
+  clock = new THREE.Clock();
+
+  buildHouse();
+  setupLighting();
+  setupPlayer();
+  spawnAnchors();
+  spawnCreatures();
+  setupFlashlight();
+  setupInput();
+
+  document.getElementById('ecto-count').textContent = ecto;
+
+  window.__startGame = startGame;
+  window.__resumeGame = resumeGame;
+  window.__restartGame = restartGame;
+  window.__buyAmmo = () => buyUpgrade('ammo', 2);
+  window.__buyBattery = () => buyUpgrade('battery', 2);
+  window.__buyChannel = () => buyUpgrade('channel', 3);
+
+  renderer.setAnimationLoop(animate);
+  refreshUpgradeUI();
+}
+
+function buyUpgrade(type, cost) {
+  if (ecto < cost) return;
+  ecto -= cost;
+  upgrades[type]++;
+  saveGame();
+  document.getElementById('ecto-count').textContent = ecto;
+  refreshUpgradeUI();
+}
+
+function refreshUpgradeUI() {
+  const display = document.getElementById('ecto-display');
+  if (display) display.textContent = `Ectoplasm available: ${ecto}`;
+  const btns = [
+    ['upg-ammo', 2],
+    ['upg-battery', 2],
+    ['upg-channel', 3],
+  ];
+  for (const [id, cost] of btns) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = ecto < cost;
+  }
+}
+
+function buildHouse() {
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x5a5a64, roughness: 0.85 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x2e2822, roughness: 0.85 });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x2a2a30, roughness: 0.95 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x4a3526, roughness: 0.7 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0x6a6a6a, roughness: 0.4, metalness: 0.6 });
+  const fabricMat = new THREE.MeshStandardMaterial({ color: 0x3a4a5a, roughness: 0.95 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xcfcfcf, roughness: 0.6 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 0.7 });
+  const rugMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 1 });
+  const tvMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.3, metalness: 0.2 });
+  const showerMat = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.4 });
+
+  const H = 4, T = 0.3, W = 32, D = 32, corr = 2;
+
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 0.1, D), floorMat);
+  floor.position.y = -0.05;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(W, 0.1, D), ceilMat);
+  ceil.position.y = H + 0.05;
+  scene.add(ceil);
+
+  function wall(x, y, z, w, h, d) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    scene.add(m);
+    m.updateMatrixWorld(true);
+    wallMeshes.push(m);
+    colliders.push(new THREE.Box3().setFromObject(m));
+    return m;
+  }
+
+  wall(0, H / 2, -D / 2, W, H, T);
+  wall(0, H / 2, D / 2, W, H, T);
+  wall(-W / 2, H / 2, 0, T, H, D);
+  wall(W / 2, H / 2, 0, T, H, D);
+
+  for (const x of [-corr, corr]) {
+    wall(x, H / 2, -9, T, H, 14);
+    wall(x, H / 2, 9, T, H, 14);
+  }
+
+  function horizWallWithDoor(z, doorX, side) {
+    const xStart = side < 0 ? -16 : 2;
+    const xEnd = side < 0 ? -2 : 16;
+    const gapHalf = 1;
+    const g0 = doorX - gapHalf;
+    const g1 = doorX + gapHalf;
+    const w1 = g0 - xStart;
+    const w2 = xEnd - g1;
+    if (w1 > 0.01) wall((xStart + g0) / 2, H / 2, z, w1, H, T);
+    if (w2 > 0.01) wall((g1 + xEnd) / 2, H / 2, z, w2, H, T);
+    for (const dx of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, H, T * 1.2), doorMat);
+      post.position.set(doorX + dx, H / 2, z);
+      scene.add(post);
+    }
+  }
+
+  horizWallWithDoor(-2, -9, -1);
+  horizWallWithDoor(-2, 9, 1);
+  horizWallWithDoor(2, -9, -1);
+  horizWallWithDoor(2, 9, 1);
+
+  function box(x, y, z, w, h, d, mat, collidable = true, castShadow = true) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.castShadow = castShadow;
+    m.receiveShadow = true;
+    scene.add(m);
+    if (collidable) {
+      m.updateMatrixWorld(true);
+      colliders.push(new THREE.Box3().setFromObject(m));
+    }
+    return m;
+  }
+
+  box(-14.2, 0.45, -9, 1.6, 0.9, 5, fabricMat);
+  box(-14.9, 0.9, -9, 0.3, 0.8, 5, fabricMat);
+  box(-11, 0.35, -9, 2, 0.7, 3, woodMat);
+  box(-9, 0.5, -15.2, 4, 1.0, 0.6, woodMat);
+  box(-9, 1.15, -15.2, 2.6, 1.3, 0.15, tvMat);
+  box(-11, 0.04, -9, 5, 0.08, 5, rugMat, false, false);
+  box(-15, 0.1, -14.5, 0.5, 0.2, 0.5, metalMat);
+
+  box(9, 0.55, -15.2, 10, 1.1, 0.8, metalMat);
+  box(14.5, 0.95, -14.2, 1.2, 1.9, 1.2, whiteMat);
+  box(9, 0.5, -8.5, 4.5, 1.0, 2.2, metalMat);
+  box(6, 0.35, -8.5, 0.8, 0.7, 0.8, woodMat);
+
+  box(-13.5, 0.35, 9, 4, 0.7, 5, fabricMat);
+  box(-13.5, 0.75, 9, 4, 0.15, 5, whiteMat);
+  box(-13.5, 0.9, 7.2, 4, 0.25, 1.2, fabricMat);
+  box(-15.2, 0.45, 6.5, 1, 0.9, 1, woodMat);
+  box(-12, 1.0, 15.3, 2.5, 2.0, 0.9, woodMat);
+  box(-7, 0.04, 9, 4, 0.08, 6, rugMat, false, false);
+
+  box(15.2, 0.55, 9, 0.8, 1.1, 2.2, whiteMat);
+  box(13, 0.35, 5, 1.2, 0.7, 1.6, whiteMat);
+  box(14, 0.06, 13.5, 3, 0.12, 3, showerMat, false, false);
+  box(9, 0.04, 9, 4, 0.08, 4, rugMat, false, false);
+
+  box(0, 0.04, -9, 2.6, 0.08, 6, rugMat, false, false);
+  box(0, 0.04, 9, 2.6, 0.08, 6, rugMat, false, false);
+}
+
+function spawnAnchors() {
+  const positions = [
+    new THREE.Vector3(-9, 0.9, -9),
+    new THREE.Vector3(9, 0.9, -9),
+    new THREE.Vector3(-9, 0.9, 9),
+  ];
+
+  for (let i = 0; i < positions.length; i++) {
+    const group = new THREE.Group();
+    group.position.copy(positions[i]);
+
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.25, 0.12, 8),
+      new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 0.8 })
+    );
+    base.position.y = -0.06;
+    group.add(base);
+
+    const candle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.07, 0.08, 0.5, 8),
+      new THREE.MeshStandardMaterial({ color: 0xd9c9a8, roughness: 0.6 })
+    );
+    candle.position.y = 0.25;
+    candle.castShadow = true;
+    group.add(candle);
+
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0xffaa55 });
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 6), flameMat);
+    flame.position.y = 0.58;
+    group.add(flame);
+
+    const glow = new THREE.PointLight(0xffaa55, 0, 8, 1.5);
+    glow.position.y = 0.6;
+    group.add(glow);
+
+    group.userData = {
+      lit: false,
+      flame,
+      glow,
+      baseY: positions[i].y,
+      index: i,
+    };
+
+    scene.add(group);
+    anchors.push(group);
+  }
+}
+
+function setupLighting() {
+  const hemi = new THREE.HemisphereLight(0x667799, 0x111111, 0.7);
+  scene.add(hemi);
+
+  const ambient = new THREE.AmbientLight(0x404050, 0.4);
+  scene.add(ambient);
+
+  const lightDefs = [
+    { x: -9, z: -9, intensity: 4.0, dist: 26, decay: 1.0 },
+    { x: 9, z: -9, intensity: 4.0, dist: 26, decay: 1.0 },
+    { x: -9, z: 9, intensity: 4.0, dist: 26, decay: 1.0 },
+    { x: 9, z: 9, intensity: 4.0, dist: 26, decay: 1.0 },
+    { x: 0, z: 0, intensity: 3.5, dist: 46, decay: 0.8 },
+  ];
+
+  for (const def of lightDefs) {
+    const light = new THREE.PointLight(0xffb070, def.intensity, def.dist, def.decay);
+    light.position.set(def.x, 3.2, def.z);
+    light.castShadow = false;
+    scene.add(light);
+
+    const fixture = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffb070 })
+    );
+    fixture.position.copy(light.position);
+    scene.add(fixture);
+
+    lights.push({
+      light,
+      fixture,
+      baseIntensity: def.intensity,
+      phase: Math.random() * Math.PI * 2,
+      speed: 1.2 + Math.random() * 2.2,
+      flickerAmount: 0.25 + Math.random() * 0.3,
+    });
+  }
+}
+
+function setupPlayer() {
+  player = {
+    pos: new THREE.Vector3(0, 0, 0),
+    vel: new THREE.Vector3(),
+    yaw: 0,
+    pitch: 0,
+    onGround: true,
+    eyeHeight: 1.65,
+    crouching: false,
+    stamina: 100,
+    health: 100,
+    bobTimer: 0,
+  };
+}
+
+function setupFlashlight() {
+  flashlight = new THREE.SpotLight(0xfff0d8, 7, 55, Math.PI / 5, 0.5, 1.0);
+  flashlight.position.set(0, 0, 0);
+  flashlight.castShadow = true;
+  flashlight.shadow.mapSize.set(512, 512);
+  flashlight.shadow.camera.near = 0.5;
+  flashlight.shadow.camera.far = 55;
+  flashlight.shadow.bias = -0.001;
+
+  camera.add(flashlight);
+  camera.add(flashlight.target);
+  flashlight.target.position.set(0, 0, -1);
+  scene.add(camera);
+}
+
+function spawnCreatures() {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const patrolSets = [
+    [V(-7, 0, -13), V(-7, 0, -4)],
+    [V(12, 0, -12), V(12, 0, -5)],
+    [V(-7, 0, 5), V(-7, 0, 13)],
+    [V(5, 0, 6), V(12, 0, 13)],
+    [V(0, 0, -13), V(0, 0, 13)],
+    [V(-13, 0, 0), V(13, 0, 0)],
+  ];
+
+  for (let i = 0; i < CREATURE_COUNT; i++) {
+    const type = i % 2 === 0 ? 'stalker' : 'crawler';
+    const creature = createCreature(type);
+    const set = patrolSets[i % patrolSets.length];
+
+    creature.userData = {
+      type,
+      hp: CREATURE_HP,
+      maxHp: CREATURE_HP,
+      state: 'PATROL',
+      patrolPoints: set,
+      patrolIndex: 0,
+      speed: type === 'stalker' ? 2.0 : 2.8,
+      chaseSpeed: type === 'stalker' ? 4.2 : 5.2,
+      detectionRange: type === 'stalker' ? 12 : 9,
+      attackRange: type === 'stalker' ? 2.0 : 1.8,
+      attackCooldown: 0,
+      attackDamage: type === 'stalker' ? 15 : 10,
+      lastSeenPlayerPos: new THREE.Vector3(),
+      searchTimer: 0,
+      bobPhase: Math.random() * Math.PI * 2,
+      losTimer: 0,
+      hasLOS: false,
+      detectDelay: 2.0,
+      staggerTimer: 0,
+    };
+
+    creature.position.copy(set[0]);
+    scene.add(creature);
+    creatures.push(creature);
+  }
+}
+
+function createCreature(type) {
+  const group = new THREE.Group();
+
+  if (type === 'stalker') {
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2e2e36, roughness: 0.8 });
+    const eyeMat = new THREE.MeshStandardMaterial({
+      color: 0xff3300, emissive: 0xff2200, emissiveIntensity: 3
+    });
+
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 1.4, 6, 10), bodyMat);
+    torso.position.y = 1.4;
+    torso.castShadow = true;
+    group.add(torso);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 10), bodyMat);
+    head.position.y = 2.5;
+    head.castShadow = true;
+    group.add(head);
+
+    for (const x of [-0.12, 0.12]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), eyeMat);
+      eye.position.set(x, 2.55, -0.3);
+      group.add(eye);
+    }
+
+    for (const side of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.8, 5), bodyMat);
+      arm.position.set(side * 0.55, 1.5, 0);
+      arm.rotation.z = side * 0.3;
+      arm.castShadow = true;
+      group.add(arm);
+    }
+
+    for (let i = 0; i < 4; i++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.4, 4), bodyMat);
+      spike.position.set(0, 1.8 - i * 0.3, 0.35);
+      spike.rotation.x = 0.5;
+      group.add(spike);
+    }
+  } else {
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x22222a, roughness: 0.9 });
+    const eyeMat = new THREE.MeshStandardMaterial({
+      color: 0x00ff88, emissive: 0x00ff66, emissiveIntensity: 4
+    });
+
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 10), bodyMat);
+    body.position.y = 0.7;
+    body.scale.set(1.2, 0.8, 1);
+    body.castShadow = true;
+    group.add(body);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), bodyMat);
+    head.position.set(0, 0.8, -0.7);
+    head.castShadow = true;
+    group.add(head);
+
+    for (let i = 0; i < 4; i++) {
+      const angle = (i / 4) * Math.PI * 2;
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 5, 5), eyeMat);
+      eye.position.set(Math.cos(angle) * 0.22, 0.95, -0.95 + Math.sin(angle) * 0.1);
+      group.add(eye);
+    }
+
+    for (let i = 0; i < 6; i++) {
+      const side = i < 3 ? -1 : 1;
+      const index = i % 3;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 1.2, 4), bodyMat);
+      leg.position.set(side * 0.6, 0.5, -0.4 + index * 0.4);
+      leg.rotation.z = side * 0.9;
+      leg.rotation.x = 0.3;
+      leg.castShadow = true;
+      group.add(leg);
+    }
+  }
+
+  return group;
+}
+
+const keys = {};
+
+function setupInput() {
+  addEventListener('keydown', e => {
+    const wasDown = keys[e.code];
+    keys[e.code] = true;
+    if (e.repeat || wasDown) return;
+    if (e.code === 'Escape' && gameState === 'playing') pauseGame();
+    if (e.code === 'KeyC' && gameState === 'playing') player.crouching = !player.crouching;
+    if (e.code === 'KeyF' && gameState === 'playing') toggleFlashlight();
+  });
+  addEventListener('keyup', e => { keys[e.code] = false; });
+
+  const canvas = renderer.domElement;
+  canvas.addEventListener('click', () => {
+    if (gameState === 'playing' && !pointerLocked) requestLock();
+  });
+
+  document.addEventListener('pointerlockchange', () => {
+    pointerLocked = document.pointerLockElement === canvas;
+    if (!pointerLocked && gameState === 'playing') pauseGame();
+  });
+
+  addEventListener('mousemove', e => {
+    if (!pointerLocked || gameState !== 'playing') return;
+    player.yaw -= e.movementX * MOUSE_SENS;
+    player.pitch -= e.movementY * MOUSE_SENS;
+    player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch));
+  });
+
+  addEventListener('mousedown', e => {
+    if (gameState === 'playing' && pointerLocked && e.button === 0) shoot();
+  });
+
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+}
+
+function toggleFlashlight() {
+  if (battery <= 0 && !flashlightOn) return;
+  flashlightOn = !flashlightOn;
+  flashlight.intensity = flashlightOn ? 7 : 0;
+  const prompt = document.getElementById('interact-prompt');
+  if (prompt && prompt.textContent.includes('flashlight')) {
+    prompt.textContent = flashlightOn ? 'Flashlight ON' : 'Flashlight OFF';
+  }
+}
+
+function requestLock() {
+  try {
+    const p = renderer.domElement.requestPointerLock();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch (err) {}
+}
+
+function startGame() {
+  if (gameState === 'playing') return;
+  gameState = 'playing';
+  document.getElementById('start-screen').classList.add('hidden');
+  document.getElementById('hud').classList.add('active');
+  requestLock();
+
+  player.pos.set(0, 0, 0);
+  player.vel.set(0, 0, 0);
+  player.health = 100;
+  player.stamina = 100;
+  player.crouching = false;
+
+  batteryMax = currentBatteryMax();
+  battery = batteryMax;
+  ammo = currentAmmoMax();
+  kills = 0;
+  fireTimer = 0;
+
+  litAnchors = 0;
+  huntPhase = false;
+  huntTimer = 0;
+  channeling = false;
+  channelProgress = 0;
+  channelAnchor = null;
+
+  for (const a of anchors) {
+    a.userData.lit = false;
+    a.userData.flame.material.color.set(0xffaa55);
+    a.userData.glow.intensity = 0;
+  }
+
+  for (let i = 0; i < ANCHOR_COUNT; i++) {
+    document.getElementById(`anchor-dot-${i}`).className = 'anchor-dot';
+  }
+
+  document.getElementById('objective-text').textContent = 'Find and light the ritual anchors.';
+  document.getElementById('hunt-timer').classList.remove('active');
+  document.getElementById('channel-bar').classList.remove('active');
+  document.getElementById('ecto-count').textContent = ecto;
+
+  updateHUD();
+}
+
+function pauseGame() {
+  if (gameState !== 'playing') return;
+  gameState = 'paused';
+  document.exitPointerLock();
+  document.getElementById('pause-screen').classList.remove('hidden');
+}
+
+function resumeGame() {
+  if (gameState !== 'paused') return;
+  gameState = 'playing';
+  document.getElementById('pause-screen').classList.add('hidden');
+  requestLock();
+}
+
+function restartGame() {
+  creatures.forEach(c => scene.remove(c));
+  creatures = [];
+  colliders = [];
+  wallMeshes = [];
+  lights = [];
+  anchors = [];
+  scene.clear();
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a0a12);
+  scene.fog = new THREE.FogExp2(0x0a0a12, 0.018);
+
+  camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 200);
+  camera.position.set(0, 1.65, 0);
+  camera.rotation.order = 'YXZ';
+
+  buildHouse();
+  setupLighting();
+  setupPlayer();
+  spawnAnchors();
+  spawnCreatures();
+  setupFlashlight();
+
+  gameState = 'playing';
+  document.getElementById('gameover-screen').classList.add('hidden');
+  document.getElementById('hud').classList.add('active');
+  document.getElementById('upgrade-area').style.display = 'none';
+
+  batteryMax = currentBatteryMax();
+  battery = batteryMax;
+  ammo = currentAmmoMax();
+  kills = 0;
+  fireTimer = 0;
+  litAnchors = 0;
+  huntPhase = false;
+  huntTimer = 0;
+  channeling = false;
+  channelProgress = 0;
+  channelAnchor = null;
+
+  for (const a of anchors) {
+    a.userData.lit = false;
+    a.userData.flame.material.color.set(0xffaa55);
+    a.userData.glow.intensity = 0;
+  }
+  for (let i = 0; i < ANCHOR_COUNT; i++) {
+    document.getElementById(`anchor-dot-${i}`).className = 'anchor-dot';
+  }
+  document.getElementById('objective-text').textContent = 'Find and light the ritual anchors.';
+  document.getElementById('hunt-timer').classList.remove('active');
+  document.getElementById('channel-bar').classList.remove('active');
+
+  updateHUD();
+  requestLock();
+  refreshUpgradeUI();
+}
+
+function gameOver(win) {
+  gameState = 'gameover';
+  document.exitPointerLock();
+  const screen = document.getElementById('gameover-screen');
+  const title = document.getElementById('gameover-title');
+  const msg = document.getElementById('gameover-msg');
+  const upg = document.getElementById('upgrade-area');
+
+  if (win) {
+    title.textContent = 'BREACH SEALED';
+    msg.textContent = 'The house falls silent. Dawn is close.';
+    upg.style.display = 'block';
+  } else {
+    title.textContent = 'YOU DIED';
+    msg.textContent = 'The manifestations consumed you.';
+    upg.style.display = 'block';
+  }
+
+  saveGame();
+  refreshUpgradeUI();
+  screen.classList.remove('hidden');
+  document.getElementById('hud').classList.remove('active');
+}
+
+function shoot() {
+  if (gameState !== 'playing' || ammo <= 0 || fireTimer > 0) return;
+  ammo--;
+  fireTimer = FIRE_COOLDOWN;
+  updateHUD();
+
+  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+  raycaster.far = 30;
+
+  const creatureHits = raycaster.intersectObjects(creatures, true);
+  const wallHits = raycaster.intersectObjects(wallMeshes, false);
+
+  const nearestCreature = creatureHits.length ? creatureHits[0] : null;
+  const nearestWall = wallHits.length ? wallHits[0] : null;
+
+  if (nearestCreature && (!nearestWall || nearestCreature.distance < nearestWall.distance)) {
+    let obj = nearestCreature.object;
+    while (obj.parent && !creatures.includes(obj)) obj = obj.parent;
+    if (creatures.includes(obj)) {
+      damageCreature(obj, BULLET_DAMAGE);
+      showHitmarker();
+    }
+  } else if (nearestWall) {
+    spawnImpact(nearestWall.point);
+  }
+}
+
+function damageCreature(creature, amount) {
+  const data = creature.userData;
+  data.hp -= amount;
+  if (data.hp <= 0) {
+    killCreature(creature);
+  } else {
+    data.staggerTimer = STAGGER_TIME;
+    data.state = 'SEARCH';
+    data.searchTimer = STAGGER_TIME;
+  }
+}
+
+function killCreature(creature) {
+  scene.remove(creature);
+  const idx = creatures.indexOf(creature);
+  if (idx !== -1) creatures.splice(idx, 1);
+  kills++;
+  ecto += 1;
+  document.getElementById('ecto-count').textContent = ecto;
+  saveGame();
+  showToast('Ectoplasm collected.');
+  updateHUD();
+}
+
+function spawnImpact(point) {
+  const geo = new THREE.SphereGeometry(0.05, 4, 4);
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.copy(point);
+  scene.add(mesh);
+  setTimeout(() => scene.remove(mesh), 180);
+}
+
+function showHitmarker() {
+  const el = document.getElementById('hitmarker');
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 120);
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+const _tmpBox = new THREE.Box3();
+const _tmpVec = new THREE.Vector3();
+const _tmpVec2 = new THREE.Vector3();
+
+function playerCollides(pos, height) {
+  _tmpBox.min.set(pos.x - PLAYER_RADIUS, pos.y + 0.05, pos.z - PLAYER_RADIUS);
+  _tmpBox.max.set(pos.x + PLAYER_RADIUS, pos.y + height, pos.z + PLAYER_RADIUS);
+  for (let i = 0; i < colliders.length; i++) {
+    if (_tmpBox.intersectsBox(colliders[i])) return true;
+  }
+  return false;
+}
+
+function updatePlayer(dt) {
+  if (gameState !== 'playing') return;
+
+  const isSprinting = keys['ShiftLeft'] && player.stamina > 0 && !player.crouching;
+  if (isSprinting) {
+    player.stamina = Math.max(0, player.stamina - 25 * dt);
+  } else {
+    player.stamina = Math.min(100, player.stamina + 18 * dt);
+  }
+
+  if (flashlightOn) {
+    battery = Math.max(0, battery - BATTERY_DRAIN * dt);
+    if (battery <= 0) {
+      flashlightOn = false;
+      flashlight.intensity = 0;
+    }
+  } else {
+    battery = Math.min(batteryMax, battery + BATTERY_RECHARGE * dt);
+  }
+
+  const targetEye = player.crouching ? 1.05 : 1.65;
+  player.eyeHeight += (targetEye - player.eyeHeight) * Math.min(1, dt * 12);
+
+  const sy = Math.sin(player.yaw);
+  const cy = Math.cos(player.yaw);
+  const fwdX = -sy, fwdZ = -cy;
+  const rightX = cy, rightZ = -sy;
+
+  let mx = 0, mz = 0;
+  if (keys['KeyW']) { mx += fwdX; mz += fwdZ; }
+  if (keys['KeyS']) { mx -= fwdX; mz -= fwdZ; }
+  if (keys['KeyD']) { mx += rightX; mz += rightZ; }
+  if (keys['KeyA']) { mx -= rightX; mz -= rightZ; }
+
+  if (mx !== 0 || mz !== 0) {
+    const len = Math.hypot(mx, mz);
+    mx /= len;
+    mz /= len;
+    const speed = MOVE_SPEED * (isSprinting ? SPRINT_MULT : 1) * (player.crouching ? 0.55 : 1);
+    player.vel.x = mx * speed;
+    player.vel.z = mz * speed;
+  } else {
+    player.vel.x = 0;
+    player.vel.z = 0;
+  }
+
+  if (keys['Space'] && player.onGround && !player.crouching) {
+    player.vel.y = JUMP_VEL;
+    player.onGround = false;
+  }
+
+  const prevX = player.pos.x;
+  const prevZ = player.pos.z;
+
+  player.pos.x += player.vel.x * dt;
+  if (playerCollides(player.pos, PLAYER_HEIGHT)) player.pos.x = prevX;
+
+  player.pos.z += player.vel.z * dt;
+  if (playerCollides(player.pos, PLAYER_HEIGHT)) player.pos.z = prevZ;
+
+  player.vel.y -= GRAVITY * dt;
+  player.pos.y += player.vel.y * dt;
+  if (player.pos.y <= 0) {
+    player.pos.y = 0;
+    player.vel.y = 0;
+    player.onGround = true;
+  } else {
+    player.onGround = false;
+  }
+
+  let bob = 0;
+  if (player.onGround && (Math.abs(player.vel.x) > 0.1 || Math.abs(player.vel.z) > 0.1)) {
+    player.bobTimer += dt * 8;
+    bob = Math.sin(player.bobTimer) * 0.03;
+  }
+
+  camera.position.set(player.pos.x, player.pos.y + player.eyeHeight + bob, player.pos.z);
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = player.yaw;
+  camera.rotation.x = player.pitch;
+}
+
+function updateAnchors(dt) {
+  if (gameState !== 'playing') return;
+
+  nearestAnchor = null;
+  let nearestDist = Infinity;
+
+  for (const a of anchors) {
+    const d = a.position.distanceTo(player.pos);
+    if (d < 2.2 && !a.userData.lit) {
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearestAnchor = a;
+      }
+    }
+  }
+
+  const prompt = document.getElementById('interact-prompt');
+  const channelBar = document.getElementById('channel-bar');
+  const channelFill = document.getElementById('channel-fill');
+
+  if (nearestAnchor && !huntPhase && !channeling) {
+    prompt.classList.add('show');
+    prompt.innerHTML = 'Hold <kbd>E</kbd> to light the anchor';
+  } else if (channeling) {
+    prompt.classList.add('show');
+    prompt.innerHTML = 'Channeling... stay close';
+  } else {
+    prompt.classList.remove('show');
+  }
+
+  if (nearestAnchor && keys['KeyE'] && !huntPhase && !channeling) {
+    channeling = true;
+    channelAnchor = nearestAnchor;
+    channelProgress = 0;
+    channelBar.classList.add('active');
+    channelFill.style.width = '0%';
+  }
+
+  if (channeling) {
+    const d = channelAnchor.position.distanceTo(player.pos);
+    if (d > 3.0) {
+      channeling = false;
+      channelProgress = 0;
+      channelBar.classList.remove('active');
+      showToast('Channel interrupted — stay close to the anchor.');
+      return;
+    }
+
+    if (!keys['KeyE']) {
+      channeling = false;
+      channelProgress = 0;
+      channelBar.classList.remove('active');
+      return;
+    }
+
+    const duration = currentChannelTime();
+    channelProgress += dt / duration;
+    channelFill.style.width = `${Math.min(100, channelProgress * 100)}%`;
+
+    if (channelProgress >= 1) {
+      channeling = false;
+      channelBar.classList.remove('active');
+      lightAnchor(channelAnchor);
+    }
+  }
+
+  for (const a of anchors) {
+    if (a.userData.lit) {
+      const t = performance.now() * 0.005;
+      a.userData.flame.scale.setScalar(1 + Math.sin(t) * 0.15);
+      a.userData.glow.intensity = 2.5 + Math.sin(t) * 0.4;
+    }
+  }
+}
+
+function lightAnchor(anchor) {
+  anchor.userData.lit = true;
+  anchor.userData.flame.material.color.set(0xffdd66);
+  anchor.userData.glow.intensity = 3.0;
+  litAnchors++;
+
+  const dot = document.getElementById(`anchor-dot-${anchor.userData.index}`);
+  if (dot) dot.className = 'anchor-dot lit';
+
+  showToast(`Anchor ${litAnchors} of ${ANCHOR_COUNT} lit. The hunt begins.`);
+
+  if (litAnchors >= ANCHOR_COUNT) {
+    startHuntPhase();
+  } else {
+    startHuntPhase();
+  }
+}
+
+function startHuntPhase() {
+  huntPhase = true;
+  huntTimer = HUNT_DURATION;
+  document.getElementById('hunt-timer').classList.add('active');
+  document.getElementById('objective-text').textContent = 'Survive the hunt. The breach is reacting.';
+
+  for (const c of creatures) {
+    c.userData.chaseSpeed *= 1.25;
+    c.userData.detectionRange *= 1.4;
+    c.userData.state = 'CHASE';
+    c.userData.lastSeenPlayerPos.copy(player.pos);
+  }
+
+  for (const l of lights) {
+    l.flickerAmount = 0.9;
+    l.speed = 6.0;
+  }
+}
+
+function updateHuntPhase(dt) {
+  if (!huntPhase) return;
+
+  huntTimer -= dt;
+  document.getElementById('hunt-time').textContent = Math.max(0, huntTimer).toFixed(1);
+
+  if (huntTimer <= 0) {
+    huntPhase = false;
+    document.getElementById('hunt-timer').classList.remove('active');
+
+    for (const c of creatures) {
+      c.userData.chaseSpeed /= 1.25;
+      c.userData.detectionRange /= 1.4;
+      c.userData.state = 'PATROL';
+    }
+    for (const l of lights) {
+      l.flickerAmount = 0.25 + Math.random() * 0.3;
+      l.speed = 1.2 + Math.random() * 2.2;
+    }
+
+    if (litAnchors >= ANCHOR_COUNT) {
+      finishSealing();
+    } else {
+      document.getElementById('objective-text').textContent = 'Find and light the remaining anchors.';
+      showToast('The hunt subsides. Light the next anchor.');
+    }
+  }
+}
+
+function finishSealing() {
+  gameOver(true);
+}
+
+function updateCreatures(dt) {
+  if (gameState !== 'playing') return;
+
+  for (let i = 0; i < creatures.length; i++) {
+    const creature = creatures[i];
+    const data = creature.userData;
+
+    if (data.staggerTimer > 0) {
+      data.staggerTimer -= dt;
+      continue;
+    }
+
+    if (data.detectDelay > 0) data.detectDelay -= dt;
+
+    data.losTimer -= dt;
+    if (data.losTimer <= 0) {
+      data.hasLOS = checkLineOfSight(creature.position, player.pos);
+      data.losTimer = 0.15;
+    }
+
+    const dx = player.pos.x - creature.position.x;
+    const dz = player.pos.z - creature.position.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (data.state === 'PATROL') {
+      if (data.detectDelay <= 0 && dist < data.detectionRange && data.hasLOS) {
+        data.state = 'CHASE';
+        data.lastSeenPlayerPos.copy(player.pos);
+      } else {
+        const target = data.patrolPoints[data.patrolIndex];
+        const tx = target.x - creature.position.x;
+        const tz = target.z - creature.position.z;
+        const td = Math.hypot(tx, tz);
+        if (td < 0.5) {
+          data.patrolIndex = (data.patrolIndex + 1) % data.patrolPoints.length;
+        } else {
+          moveCreature(creature, tx / td, tz / td, data.speed * dt);
+        }
+      }
+    } else if (data.state === 'CHASE') {
+      if (dist > data.detectionRange * 1.5 || !data.hasLOS) {
+        data.state = 'SEARCH';
+        data.searchTimer = 3;
+      } else {
+        if (dist > 0.01) {
+          moveCreature(creature, dx / dist, dz / dist, data.chaseSpeed * dt);
+        }
+        if (dist < data.attackRange && data.attackCooldown <= 0) {
+          damagePlayer(data.attackDamage);
+          data.attackCooldown = 1.2;
+        }
+      }
+    } else if (data.state === 'SEARCH') {
+      data.searchTimer -= dt;
+      const lx = data.lastSeenPlayerPos.x - creature.position.x;
+      const lz = data.lastSeenPlayerPos.z - creature.position.z;
+      const ld = Math.hypot(lx, lz);
+      if (ld > 0.5) {
+        moveCreature(creature, lx / ld, lz / ld, data.speed * dt);
+      }
+      if (data.searchTimer <= 0) data.state = 'PATROL';
+    }
+
+    if (data.attackCooldown > 0) data.attackCooldown -= dt;
+
+    data.bobPhase += dt * 4;
+    creature.position.y = Math.sin(data.bobPhase) * 0.03;
+  }
+}
+
+function moveCreature(creature, dirX, dirZ, distance) {
+  const nx = creature.position.x + dirX * distance;
+  const nz = creature.position.z + dirZ * distance;
+
+  _tmpBox.min.set(nx - 0.4, creature.position.y, nz - 0.4);
+  _tmpBox.max.set(nx + 0.4, creature.position.y + 2, nz + 0.4);
+
+  let blocked = false;
+  for (let i = 0; i < colliders.length; i++) {
+    if (_tmpBox.intersectsBox(colliders[i])) { blocked = true; break; }
+  }
+
+  if (!blocked) {
+    creature.position.x = nx;
+    creature.position.z = nz;
+  } else {
+    _tmpBox.min.set(nx - 0.4, creature.position.y, creature.position.z - 0.4);
+    _tmpBox.max.set(nx + 0.4, creature.position.y + 2, creature.position.z + 0.4);
+    let xBlocked = false;
+    for (let i = 0; i < colliders.length; i++) {
+      if (_tmpBox.intersectsBox(colliders[i])) { xBlocked = true; break; }
+    }
+    if (!xBlocked) {
+      creature.position.x = nx;
+    } else {
+      _tmpBox.min.set(creature.position.x - 0.4, creature.position.y, nz - 0.4);
+      _tmpBox.max.set(creature.position.x + 0.4, creature.position.y + 2, nz + 0.4);
+      let zBlocked = false;
+      for (let i = 0; i < colliders.length; i++) {
+        if (_tmpBox.intersectsBox(colliders[i])) { zBlocked = true; break; }
+      }
+      if (!zBlocked) creature.position.z = nz;
+    }
+  }
+
+  if (dirX !== 0 || dirZ !== 0) {
+    creature.rotation.y = Math.atan2(-dirX, -dirZ);
+  }
+}
+
+function checkLineOfSight(fromPos, toPos) {
+  const fromX = fromPos.x;
+  const fromY = fromPos.y + 1.4;
+  const fromZ = fromPos.z;
+  const toX = toPos.x;
+  const toY = toPos.y + 1.2;
+  const toZ = toPos.z;
+
+  const dx = toX - fromX;
+  const dy = toY - fromY;
+  const dz = toZ - fromZ;
+  const dist = Math.hypot(dx, dy, dz);
+  if (dist < 0.001) return true;
+
+  _tmpVec.set(fromX, fromY, fromZ);
+  _tmpVec2.set(dx / dist, dy / dist, dz / dist);
+  raycaster.set(_tmpVec, _tmpVec2);
+  raycaster.far = dist;
+  const hits = raycaster.intersectObjects(wallMeshes, false);
+  return hits.length === 0;
+}
+
+function damagePlayer(amount) {
+  player.health = Math.max(0, player.health - amount);
+  updateHUD();
+  flashDamage();
+  if (player.health <= 0) gameOver(false);
+}
+
+function updateLights(dt) {
+  for (let i = 0; i < lights.length; i++) {
+    const l = lights[i];
+    l.phase += dt * l.speed;
+    const flicker = Math.sin(l.phase) * l.flickerAmount;
+    l.light.intensity = Math.max(0.2, l.baseIntensity + flicker);
+    if (l.fixture) {
+      const v = 0.35 + (l.light.intensity / l.baseIntensity) * 0.3;
+      l.fixture.material.color.setRGB(v, v * 0.75, v * 0.4);
+    }
+  }
+}
+
+function updateHUD() {
+  document.getElementById('health-fill').style.width = `${player.health}%`;
+  document.getElementById('stamina-fill').style.width = `${player.stamina}%`;
+  document.getElementById('battery-fill').style.width = `${(battery / batteryMax) * 100}%`;
+  document.getElementById('ammo-count').textContent = ammo;
+  document.getElementById('ecto-count').textContent = ecto;
+}
+
+function flashDamage() {
+  const el = document.getElementById('damage-flash');
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 200);
+}
+
+function animate() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (gameState === 'playing') {
+    updatePlayer(dt);
+    updateAnchors(dt);
+    updateHuntPhase(dt);
+    updateCreatures(dt);
+    updateLights(dt);
+    if (fireTimer > 0) fireTimer -= dt;
+  } else {
+    updateLights(dt);
+  }
+
+  renderer.render(scene, camera);
+}
+
+init();
+if (window.__flushPending) window.__flushPending();
+</script>
+</body>
+</html>
