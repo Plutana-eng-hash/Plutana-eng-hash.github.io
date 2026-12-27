@@ -1370,13 +1370,47 @@ function setupInput() {
   addEventListener('keyup', e => { keys[e.code] = false; });
 
   const canvas = renderer.domElement;
+  let fallbackPointer = null;
+  let fallbackX = 0;
+  let fallbackY = 0;
+  let fallbackMoved = false;
   canvas.addEventListener('click', () => {
     if (gameState === 'playing' && !pointerLocked && !touchMode) requestLock();
   });
 
+  // Drag-look fallback keeps desktop play possible when pointer lock is unavailable.
+  canvas.addEventListener('pointerdown', e => {
+    if (gameState !== 'playing' || pointerLocked || touchMode || e.pointerType !== 'mouse') return;
+    fallbackPointer = e.pointerId;
+    fallbackX = e.clientX;
+    fallbackY = e.clientY;
+    fallbackMoved = false;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerId !== fallbackPointer || pointerLocked || gameState !== 'playing') return;
+    const dx = e.clientX - fallbackX;
+    const dy = e.clientY - fallbackY;
+    fallbackX = e.clientX;
+    fallbackY = e.clientY;
+    if (Math.abs(dx) + Math.abs(dy) > 1) fallbackMoved = true;
+    player.yaw -= dx * MOUSE_SENS * mouseSensitivity;
+    player.pitch -= dy * MOUSE_SENS * mouseSensitivity;
+    player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch));
+  });
+  const endFallbackLook = e => {
+    if (e.pointerId !== fallbackPointer) return;
+    const wasClick = !fallbackMoved;
+    fallbackPointer = null;
+    if (wasClick && e.type === 'pointerup' && !pointerLocked && gameState === 'playing') shoot();
+  };
+  canvas.addEventListener('pointerup', endFallbackLook);
+  canvas.addEventListener('pointercancel', endFallbackLook);
+
   document.addEventListener('pointerlockchange', () => {
     const wasLocked = pointerLocked;
     pointerLocked = document.pointerLockElement === canvas;
+    if (pointerLocked) fallbackPointer = null;
     document.body.classList.toggle('pointer-locked', pointerLocked);
     // Only pause when a lock that was active is actually released (for example ESC).
     if (wasLocked && !pointerLocked && gameState === 'playing' && !touchMode) pauseGame();
