@@ -1896,32 +1896,46 @@ function updateAnchors(dt) {
 
   nearestAnchor = null;
   let nearestDist = Infinity;
-
+  let targetAnchor = null;
+  let targetDist = Infinity;
   for (const a of anchors) {
+    if (a.userData.lit) continue;
     const d = a.position.distanceTo(player.pos);
-    if (d < 2.2 && !a.userData.lit) {
-      if (d < nearestDist) {
-        nearestDist = d;
-        nearestAnchor = a;
-      }
+    if (d < targetDist) { targetDist = d; targetAnchor = a; }
+    if (d < 2.35 && d < nearestDist) {
+      nearestDist = d;
+      nearestAnchor = a;
     }
+  }
+
+  const beacon = document.getElementById('beacon-readout');
+  if (huntPhase) {
+    beacon.textContent = `WARD SURGE ${litAnchors} / ${ANCHOR_COUNT} · HOLD ON`;
+  } else if (targetAnchor) {
+    const dx = targetAnchor.position.x - player.pos.x;
+    const dz = targetAnchor.position.z - player.pos.z;
+    let angle = Math.atan2(dx, -dz) - player.yaw;
+    angle = Math.atan2(Math.sin(angle), Math.cos(angle));
+    const direction = Math.abs(angle) < 0.48 ? 'AHEAD' : angle > 0 ? 'RIGHT' : 'LEFT';
+    beacon.textContent = `WARD BEACON · ${targetDist.toFixed(0)}M · ${direction}`;
+  } else {
+    beacon.textContent = 'ALL WARDS LIT · THE BREACH IS OPEN';
   }
 
   const prompt = document.getElementById('interact-prompt');
   const channelBar = document.getElementById('channel-bar');
   const channelFill = document.getElementById('channel-fill');
-
   if (nearestAnchor && !huntPhase && !channeling) {
     prompt.classList.add('show');
-    prompt.innerHTML = 'Hold <kbd>E</kbd> to light the anchor';
+    prompt.innerHTML = touchMode ? 'Hold <kbd>LIGHT</kbd> to restore this ward' : 'Hold <kbd>E</kbd> to restore this ward';
   } else if (channeling) {
     prompt.classList.add('show');
-    prompt.innerHTML = 'Channeling... stay close';
+    prompt.innerHTML = 'Channeling… stay close';
   } else {
     prompt.classList.remove('show');
   }
 
-  if (nearestAnchor && keys['KeyE'] && !huntPhase && !channeling) {
+  if (nearestAnchor && (keys['KeyE'] || touchInteract) && !huntPhase && !channeling) {
     channeling = true;
     channelAnchor = nearestAnchor;
     channelProgress = 0;
@@ -1935,11 +1949,10 @@ function updateAnchors(dt) {
       channeling = false;
       channelProgress = 0;
       channelBar.classList.remove('active');
-      showToast('Channel interrupted — stay close to the anchor.');
+      showToast('Ritual broken. Stay within the ward circle.');
       return;
     }
-
-    if (!keys['KeyE']) {
+    if (!(keys['KeyE'] || touchInteract)) {
       channeling = false;
       channelProgress = 0;
       channelBar.classList.remove('active');
@@ -1949,7 +1962,6 @@ function updateAnchors(dt) {
     const duration = currentChannelTime();
     channelProgress += dt / duration;
     channelFill.style.width = `${Math.min(100, channelProgress * 100)}%`;
-
     if (channelProgress >= 1) {
       channeling = false;
       channelBar.classList.remove('active');
@@ -1965,30 +1977,56 @@ function updateAnchors(dt) {
     }
   }
 }
-
 function lightAnchor(anchor) {
   anchor.userData.lit = true;
   anchor.userData.flame.material.color.set(0xffdd66);
   anchor.userData.glow.intensity = 3.0;
   litAnchors++;
+  ecto += 1;
+  saveGame();
 
   const dot = document.getElementById(`anchor-dot-${anchor.userData.index}`);
   if (dot) dot.className = 'anchor-dot lit';
-
-  showToast(`Anchor ${litAnchors} of ${ANCHOR_COUNT} lit. The hunt begins.`);
-
-  if (litAnchors >= ANCHOR_COUNT) {
-    startHuntPhase();
-  } else {
-    startHuntPhase();
-  }
+  document.getElementById('objective-text').textContent =
+    `Ward ${litAnchors} of ${ANCHOR_COUNT} restored. Survive the surge.`;
+  showToast(`Ward ${litAnchors} of ${ANCHOR_COUNT} restored · +1 ectoplasm. The hunt begins.`);
+  playSfx('anchor');
+  updateHUD();
+  startHuntPhase();
 }
 
 function startHuntPhase() {
   huntPhase = true;
-  huntTimer = HUNT_DURATION;
+  huntTimer = HUNT_DURATION * difficultyProfile().hunt;
   document.getElementById('hunt-timer').classList.add('active');
-  document.getElementById('objective-text').textContent = 'Survive the hunt. The breach is reacting.';
+  document.getElementById('objective-text').textContent =
+    `Survive the ${Math.ceil(huntTimer)}-second hunt. Keep moving.`;
+  playSfx('hunt');
+
+  // The house returns some banished manifestations once. They never pay twice.
+  let returned = 0;
+  const maxReturn = Math.min(2, CREATURE_COUNT - creatures.length);
+  const spawnPoints = [[-14, 0, -14], [14, 0, -14], [-14, 0, 14], [14, 0, 14]];
+  for (const creature of defeatedCreatures) {
+    if (returned >= maxReturn) break;
+    const data = creature.userData;
+    if (data.revived) continue;
+    data.revived = true;
+    data.hp = data.maxHp;
+    data.state = 'CHASE';
+    data.staggerTimer = 0;
+    data.attackCooldown = 1.1;
+    data.detectDelay = 0;
+    data.losTimer = 0;
+    data.chaseSpeed = data.baseChaseSpeed * difficultyProfile().speed;
+    data.detectionRange = data.baseDetectionRange * (difficulty === 'nightmare' ? 1.05 : 1);
+    const point = spawnPoints[(litAnchors + returned - 1) % spawnPoints.length];
+    creature.position.set(point[0], 0, point[2]);
+    data.lastSeenPlayerPos.copy(player.pos);
+    scene.add(creature);
+    creatures.push(creature);
+    returned++;
+  }
 
   for (const c of creatures) {
     c.userData.chaseSpeed *= 1.25;
@@ -1996,27 +2034,24 @@ function startHuntPhase() {
     c.userData.state = 'CHASE';
     c.userData.lastSeenPlayerPos.copy(player.pos);
   }
-
   for (const l of lights) {
     l.flickerAmount = 0.9;
     l.speed = 6.0;
   }
 }
-
 function updateHuntPhase(dt) {
   if (!huntPhase) return;
-
   huntTimer -= dt;
   document.getElementById('hunt-time').textContent = Math.max(0, huntTimer).toFixed(1);
 
   if (huntTimer <= 0) {
     huntPhase = false;
     document.getElementById('hunt-timer').classList.remove('active');
-
     for (const c of creatures) {
       c.userData.chaseSpeed /= 1.25;
       c.userData.detectionRange /= 1.4;
       c.userData.state = 'PATROL';
+      c.userData.detectDelay = 0.8;
     }
     for (const l of lights) {
       l.flickerAmount = 0.25 + Math.random() * 0.3;
@@ -2026,12 +2061,11 @@ function updateHuntPhase(dt) {
     if (litAnchors >= ANCHOR_COUNT) {
       finishSealing();
     } else {
-      document.getElementById('objective-text').textContent = 'Find and light the remaining anchors.';
-      showToast('The hunt subsides. Light the next anchor.');
+      document.getElementById('objective-text').textContent = 'The surge has passed. Find the next ward beacon.';
+      showToast('The house exhales. Find the next ward before it wakes again.');
     }
   }
 }
-
 function finishSealing() {
   gameOver(true);
 }
@@ -2169,9 +2203,11 @@ function checkLineOfSight(fromPos, toPos) {
 }
 
 function damagePlayer(amount) {
+  if (gameState !== 'playing') return;
   player.health = Math.max(0, player.health - amount);
   updateHUD();
   flashDamage();
+  playSfx('damage');
   if (player.health <= 0) gameOver(false);
 }
 
@@ -2189,11 +2225,14 @@ function updateLights(dt) {
 }
 
 function updateHUD() {
-  document.getElementById('health-fill').style.width = `${player.health}%`;
-  document.getElementById('stamina-fill').style.width = `${player.stamina}%`;
-  document.getElementById('battery-fill').style.width = `${(battery / batteryMax) * 100}%`;
+  if (!player) return;
+  document.getElementById('health-fill').style.width = `${Math.max(0, player.health)}%`;
+  document.getElementById('stamina-fill').style.width = `${Math.max(0, player.stamina)}%`;
+  document.getElementById('battery-fill').style.width = `${batteryMax > 0 ? Math.max(0, battery / batteryMax) * 100 : 0}%`;
   document.getElementById('ammo-count').textContent = ammo;
   document.getElementById('ecto-count').textContent = ecto;
+  const health = document.getElementById('health-fill');
+  if (health) health.style.filter = player.health < 30 ? 'brightness(1.5)' : 'none';
 }
 
 function flashDamage() {
