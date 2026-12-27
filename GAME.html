@@ -348,6 +348,26 @@
   #vitals { padding:10px 12px; border-radius:5px; background:rgba(0,0,0,.38); }
   #ammo-box { padding:9px 13px; min-width:82px; border-radius:5px; background:rgba(0,0,0,.42); }
   #field-report-progress { margin-top:8px; color:#91887d; font-size:.58rem; letter-spacing:.14em; }
+
+  .journal-overlay {
+    position:absolute; inset:0; z-index:12; display:none; align-items:center; justify-content:center;
+    padding:22px; background:rgba(1,4,6,.72); backdrop-filter:blur(8px); pointer-events:auto;
+  }
+  .journal-overlay.show { display:flex; }
+  .journal-card {
+    width:min(560px,92vw); padding:clamp(20px,4vw,36px);
+    background:linear-gradient(145deg,rgba(30,32,29,.98),rgba(10,13,14,.99));
+    border:1px solid rgba(213,177,124,.34); border-radius:7px;
+    box-shadow:0 28px 90px rgba(0,0,0,.58);
+  }
+  .journal-kicker { color:#bc9364; font-size:.62rem; letter-spacing:.22em; }
+  .journal-card h2 { margin:15px 0 12px; color:#f2dfc4; font-size:1.25rem; font-weight:400; letter-spacing:.13em; }
+  .journal-card p { margin:0; color:#c4baaa; font-size:.98rem; line-height:1.85; }
+  .journal-footer { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:25px; padding-top:14px; border-top:1px solid rgba(213,177,124,.16); }
+  .journal-footer span { color:#81786e; font-size:.58rem; letter-spacing:.17em; }
+  .journal-footer button { pointer-events:auto; min-height:40px; padding:0 18px; border:1px solid #a77b50; border-radius:4px; background:rgba(167,123,80,.16); color:#edd5b5; font:inherit; font-size:.68rem; letter-spacing:.14em; }
+  .journal-footer button:hover { background:#a77b50; color:#0a0a09; }
+
   #field-report-progress strong { color:#d5a16c; font-weight:500; }
   .touch-device #field-report-progress { font-size:.46rem; }
   #crosshair { filter:drop-shadow(0 0 3px #000); }
@@ -603,6 +623,14 @@
         <button id="touch-crouch" class="touch-action" type="button">CROUCH</button>
         <button id="touch-shock" class="touch-action primary" type="button">SHOCK <span id="shock-count">1</span></button>
       </div>
+    </div>
+    <div id="journal-overlay" class="journal-overlay" aria-live="polite">
+      <article class="journal-card">
+        <div class="journal-kicker">ASHWOOD COUNTY · RECOVERED TRANSMISSION</div>
+        <h2 id="journal-title">FIELD REPORT</h2>
+        <p id="journal-text"></p>
+        <div class="journal-footer"><span>DATA RECOVERED</span><button id="journal-close" type="button">CLOSE REPORT</button></div>
+      </article>
     </div>
   </div>  </div>
 </div>
@@ -878,6 +906,7 @@ function init() {
   window.__buyChannel = () => buyUpgrade('channel', 175);
   window.__toggleAudio = toggleAudio;
   window.__pauseGame = pauseGame;
+  document.getElementById('journal-close').addEventListener('click',closeJournal);
 
   renderer.setAnimationLoop(animate);
   setupTouchControls();
@@ -1387,7 +1416,8 @@ function collectWorldPickup(pickup) {
         intelFound.push(pickup.id);
         ecto+=125;
         const report=FIELD_REPORTS[pickup.id];
-        showToast(`${report.title} · +125 Essence. ${report.text}`);
+        showToast(`${report.title} recovered · +125 Essence.`);
+        showJournal(report);
         if(intelFound.length===4 && !intelBonusClaimed){
           intelBonusClaimed=true;
           ecto+=400;
@@ -1402,6 +1432,23 @@ function collectWorldPickup(pickup) {
   saveGame();
 }
 
+
+function showJournal(report) {
+  if(!report)return;
+  document.getElementById('journal-title').textContent=report.title;
+  document.getElementById('journal-text').textContent=report.text;
+  document.getElementById('journal-overlay').classList.add('show');
+  gameState='journal';
+  suspendAudio();
+}
+
+function closeJournal() {
+  document.getElementById('journal-overlay').classList.remove('show');
+  if(gameState==='journal'){
+    gameState='playing';
+    resumeAudio();
+  }
+}
 
 function useShockCharge() {
   if(gameState!=='playing' || shockCooldown>0)return;
@@ -2141,7 +2188,8 @@ function setupInput() {
     const wasDown = keys[e.code];
     keys[e.code] = true;
     if (e.repeat || wasDown) return;
-    if (e.code === 'Escape' && gameState === 'playing') pauseGame();
+    if (e.code === 'Escape' && gameState === 'journal') closeJournal();
+    else if (e.code === 'Escape' && gameState === 'playing') pauseGame();
     else if (e.code === 'Escape' && gameState === 'paused') resumeGame();
     if (e.code === 'KeyC' && gameState === 'playing') player.crouching = !player.crouching;
     if (e.code === 'KeyF' && gameState === 'playing') toggleFlashlight();
