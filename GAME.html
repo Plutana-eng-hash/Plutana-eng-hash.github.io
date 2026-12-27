@@ -1558,130 +1558,125 @@ function playSfx(kind) {
 }
 
 function spawnCreatures() {
-  const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const patrolSets = [
-    [V(-7, 0, -13), V(-7, 0, -4)],
-    [V(12, 0, -12), V(12, 0, -5)],
-    [V(-7, 0, 5), V(-7, 0, 13)],
-    [V(5, 0, 6), V(12, 0, 13)],
-    [V(0, 0, -13), V(0, 0, 13)],
-    [V(-13, 0, 0), V(13, 0, 0)],
-  ];
+  // Enemies are spawned by the round director, not parked inside the old house.
+  creatures = [];
+}
 
-  for (let i = 0; i < CREATURE_COUNT; i++) {
-    const type = i % 2 === 0 ? 'stalker' : 'crawler';
-    const creature = createCreature(type);
-    const set = patrolSets[i % patrolSets.length];
-
-    creature.userData = {
-      type,
-      hp: Math.ceil(CREATURE_HP * difficultyProfile().health),
-      maxHp: Math.ceil(CREATURE_HP * difficultyProfile().health),
-      baseChaseSpeed: type === 'stalker' ? 4.2 : 5.2,
-      baseDetectionRange: type === 'stalker' ? 12 : 9,
-      rewarded: false,
-      revived: false,
-      state: 'PATROL',
-      patrolPoints: set,
-      patrolIndex: 0,
-      speed: type === 'stalker' ? 2.0 : 2.8,
-      chaseSpeed: (type === 'stalker' ? 4.2 : 5.2) * difficultyProfile().speed,
-      detectionRange: (type === 'stalker' ? 12 : 9) * (difficulty === 'nightmare' ? 1.05 : 1),
-      attackRange: type === 'stalker' ? 2.0 : 1.8,
-      attackCooldown: 0,
-      attackDamage: Math.round((type === 'stalker' ? 15 : 10) * difficultyProfile().damage),
-      lastSeenPlayerPos: new THREE.Vector3(),
-      searchTimer: 0,
-      bobPhase: Math.random() * Math.PI * 2,
-      losTimer: 0,
-      hasLOS: false,
-      detectDelay: 2.0,
-      staggerTimer: 0,
-    };
-
-    creature.position.copy(set[0]);
-    scene.add(creature);
-    creatures.push(creature);
+function spawnWaveEnemy(isBoss = false) {
+  if (creatures.length >= MAX_ACTIVE_ENEMIES) return false;
+  const angle = Math.random() * Math.PI * 2;
+  const distance = 24 + Math.random() * 19;
+  const sx = THREE.MathUtils.clamp(player.pos.x + Math.cos(angle) * distance, -88, 88);
+  const sz = THREE.MathUtils.clamp(player.pos.z + Math.sin(angle) * distance, -88, 88);
+  const roll = Math.random();
+  const type = isBoss ? 'brute' : (roundNumber > 2 && roll > 0.86 ? 'brute' : roll > 0.65 ? 'runner' : 'walker');
+  const creature = createCreature(type);
+  const profile = difficultyProfile();
+  const baseHp = isBoss ? 44 + roundNumber * 8 : CREATURE_HP + Math.floor((roundNumber - 1) * 0.72);
+  const baseSpeed = type === 'brute' ? 2.4 : type === 'runner' ? 4.4 : 2.65;
+  const chaseSpeed = type === 'brute' ? 3.25 : type === 'runner' ? 6.0 : 4.0;
+  const attackDamage = type === 'brute' ? 26 : type === 'runner' ? 12 : 15;
+  creature.position.set(sx, 0, sz);
+  creature.userData = {
+    type, hp:Math.ceil(baseHp * profile.health), maxHp:Math.ceil(baseHp * profile.health),
+    state:'CHASE', patrolPoints:[new THREE.Vector3(sx,0,sz),new THREE.Vector3(sx+5,0,sz+5)],
+    patrolIndex:0, speed:baseSpeed*profile.speed, chaseSpeed:chaseSpeed*profile.speed,
+    baseChaseSpeed:chaseSpeed, baseDetectionRange:92,
+    detectionRange:92, attackRange:type==='brute'?2.5:1.9,
+    attackCooldown:0.6+Math.random()*0.9,
+    attackDamage:Math.round(attackDamage*profile.damage),
+    lastSeenPlayerPos:player.pos.clone(), searchTimer:0,
+    bobPhase:Math.random()*Math.PI*2, losTimer:0, hasLOS:true,
+    detectDelay:0, staggerTimer:0, rewarded:false, revived:false,
+    isBoss, pose:creature.userData.pose || null, hitFlash:0
+  };
+  if (isBoss) {
+    creature.scale.setScalar(1.9);
+    creature.userData.hp = Math.ceil(baseHp * profile.health);
+    creature.userData.maxHp = creature.userData.hp;
+    creature.userData.attackDamage = Math.round(32 * profile.damage);
+    showToast('THE WARDEN HAS RISEN. KEEP YOUR DISTANCE.');
   }
+  scene.add(creature);
+  creatures.push(creature);
+  return true;
 }
 
 function createCreature(type) {
   const group = new THREE.Group();
+  const brute = type === 'brute';
+  const runner = type === 'runner';
+  const skin = new THREE.MeshStandardMaterial({ color:brute?0x65564a:runner?0x77736a:0x746c60, roughness:0.96 });
+  const clothes = new THREE.MeshStandardMaterial({ color:brute?0x302a26:runner?0x424b43:0x343a38, roughness:0.97 });
+  const torn = new THREE.MeshStandardMaterial({ color:0x4c2922, roughness:1 });
+  const bone = new THREE.MeshStandardMaterial({ color:0x9d927e, roughness:0.9 });
+  const eye = new THREE.MeshStandardMaterial({ color:0xe46b3e, emissive:0xa52c12, emissiveIntensity:2.4, roughness:0.25 });
+  const build = (geometry, material, x,y,z, parent=group) => {
+    const mesh = new THREE.Mesh(geometry,material);
+    mesh.position.set(x,y,z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
 
-  if (type === 'stalker') {
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2e2e36, roughness: 0.8 });
-    const eyeMat = new THREE.MeshStandardMaterial({
-      color: 0xff3300, emissive: 0xff2200, emissiveIntensity: 3
-    });
-
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 1.4, 6, 10), bodyMat);
-    torso.position.y = 1.4;
-    torso.castShadow = true;
-    group.add(torso);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 10), bodyMat);
-    head.position.y = 2.5;
-    head.castShadow = true;
-    group.add(head);
-
-    for (const x of [-0.12, 0.12]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), eyeMat);
-      eye.position.set(x, 2.55, -0.3);
-      group.add(eye);
-    }
-
-    for (const side of [-1, 1]) {
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.8, 5), bodyMat);
-      arm.position.set(side * 0.55, 1.5, 0);
-      arm.rotation.z = side * 0.3;
-      arm.castShadow = true;
-      group.add(arm);
-    }
-
-    for (let i = 0; i < 4; i++) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.4, 4), bodyMat);
-      spike.position.set(0, 1.8 - i * 0.3, 0.35);
-      spike.rotation.x = 0.5;
-      group.add(spike);
-    }
-  } else {
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x22222a, roughness: 0.9 });
-    const eyeMat = new THREE.MeshStandardMaterial({
-      color: 0x00ff88, emissive: 0x00ff66, emissiveIntensity: 4
-    });
-
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 10), bodyMat);
-    body.position.y = 0.7;
-    body.scale.set(1.2, 0.8, 1);
-    body.castShadow = true;
-    group.add(body);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), bodyMat);
-    head.position.set(0, 0.8, -0.7);
-    head.castShadow = true;
-    group.add(head);
-
-    for (let i = 0; i < 4; i++) {
-      const angle = (i / 4) * Math.PI * 2;
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 5, 5), eyeMat);
-      eye.position.set(Math.cos(angle) * 0.22, 0.95, -0.95 + Math.sin(angle) * 0.1);
-      group.add(eye);
-    }
-
-    for (let i = 0; i < 6; i++) {
-      const side = i < 3 ? -1 : 1;
-      const index = i % 3;
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 1.2, 4), bodyMat);
-      leg.position.set(side * 0.6, 0.5, -0.4 + index * 0.4);
-      leg.rotation.z = side * 0.9;
-      leg.rotation.x = 0.3;
-      leg.castShadow = true;
-      group.add(leg);
-    }
+  const torso = build(new THREE.CapsuleGeometry(brute?0.48:0.34,brute?0.95:0.85,5,8),clothes,0,1.22,0);
+  torso.scale.set(brute?1.25:1,1,runner?0.88:1);
+  build(new THREE.BoxGeometry(0.52,0.34,0.36),clothes,0,0.78,0.015);
+  const neck = build(new THREE.CylinderGeometry(0.12,0.15,0.22,8),skin,0,1.93,-0.015);
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0,2.12,-0.015);
+  group.add(headPivot);
+  const head = build(new THREE.SphereGeometry(brute?0.31:0.265,12,10),skin,0,0,0,headPivot);
+  head.name = 'zombie-head';
+  head.scale.set(1,1.12,0.92);
+  const jaw = build(new THREE.BoxGeometry(0.28,0.12,0.24),bone,0,-0.17,-0.045,headPivot);
+  jaw.rotation.x=-0.16;
+  for (const side of [-1,1]) {
+    const socket = build(new THREE.SphereGeometry(0.055,7,6),torn,side*0.105,0.035,-0.225,headPivot);
+    const pupil = build(new THREE.SphereGeometry(0.027,6,5),eye,side*0.105,0.035,-0.272,headPivot);
+    build(new THREE.ConeGeometry(0.035,0.15,5),bone,side*0.12,-0.13,-0.16,headPivot).rotation.x=-0.6;
   }
+  // Ragged straps, exposed ribs and torn sleeves break up repeated silhouettes.
+  for(let i=0;i<4;i++){
+    const rib = build(new THREE.BoxGeometry(0.48,0.035,0.04),bone,0,1.18+i*0.13,-0.28);
+    rib.rotation.z=(i-1.5)*0.025;
+  }
+  build(new THREE.BoxGeometry(0.11,0.36,0.08),torn,-0.18,1.42,-0.28).rotation.z=0.32;
+  build(new THREE.BoxGeometry(0.12,0.26,0.07),torn,0.19,1.1,-0.29).rotation.z=-0.48;
 
+  const arms=[], legs=[];
+  for(const side of [-1,1]){
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side*(brute?0.47:0.38),1.73,0);
+    group.add(shoulder);
+    const upperArm=build(new THREE.CylinderGeometry(0.105,0.14,0.62,8),clothes,0,-0.31,0,shoulder);
+    upperArm.rotation.z=side*0.08;
+    build(new THREE.SphereGeometry(0.13,8,7),skin,0,-0.65,0,shoulder);
+    const forearm=build(new THREE.CylinderGeometry(0.075,0.11,0.52,7),skin,0,-0.89,-0.02,shoulder);
+    forearm.rotation.z=side*0.10;
+    build(new THREE.SphereGeometry(0.12,7,6),torn,side*0.04,-1.17,-0.04,shoulder);
+    arms.push(shoulder);
+
+    const hip=new THREE.Group();
+    hip.position.set(side*0.21,0.76,0);
+    group.add(hip);
+    build(new THREE.CylinderGeometry(0.14,0.105,0.62,8),clothes,0,-0.31,0,hip);
+    build(new THREE.CylinderGeometry(0.08,0.105,0.58,7),skin,0,-0.88,-0.015,hip);
+    build(new THREE.BoxGeometry(0.18,0.12,0.34),torn,0,-1.18,-0.06,hip);
+    legs.push(hip);
+  }
+  if(brute){
+    torso.scale.set(1.3,1.18,1.12);
+    head.scale.set(1.28,1.18,1.05);
+  }
+  if(runner) group.scale.set(0.92,1.03,0.92);
+
+  group.userData.pose={arms,legs,headPivot,torso,head};
+  group.traverse(o=>{ if(o.isMesh){o.castShadow=true;o.receiveShadow=true;} });
   return group;
 }
+
 
 const keys = {};
 
