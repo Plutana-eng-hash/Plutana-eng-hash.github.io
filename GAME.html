@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#09090b">
+<meta name="description" content="The Sealing: House of Shadows — a first-person survival horror ritual. Restore the three wards, survive the hunts, and close the breach before dawn.">
 <title>The Sealing — House of Shadows</title>
 <style>
   html, body {
@@ -270,34 +273,197 @@
     max-width: 80vw; text-align: center;
   }
   #toast.show { opacity: 1; }
+
+  /* THE SEALING: clearer hierarchy, readable HUD and touch-first fallbacks. */
+  :root { color-scheme: dark; }
+  html, body { cursor: default; overscroll-behavior: none; }
+  body.pointer-locked { cursor: none; }
+  .screen {
+    padding: 34px 22px;
+    overflow-y: auto;
+    background:
+      radial-gradient(ellipse at 50% 35%, rgba(86, 48, 31, 0.24), transparent 48%),
+      linear-gradient(145deg, rgba(7, 8, 11, 0.96), rgba(3, 4, 6, 0.97));
+  }
+  .screen h1 {
+    font-size: clamp(2.4rem, 7vw, 5.2rem);
+    letter-spacing: 0.16em;
+    font-weight: 250;
+    text-shadow: 0 0 42px rgba(224, 134, 59, 0.24);
+  }
+  .screen h2 { margin-bottom: 1.15em; letter-spacing: 0.42em; }
+  .story-copy { max-width: 650px !important; font-size: 1rem !important; color: #d0c4b5 !important; }
+  .brand-mark { display:flex; align-items:center; gap:12px; margin-bottom:12px; color:#9f7e5f; font-size:.65rem; letter-spacing:.28em; }
+  .brand-mark:before, .brand-mark:after { content:""; width:38px; height:1px; background:linear-gradient(90deg,transparent,#87664a); }
+  .brand-mark:after { transform:scaleX(-1); }
+  .brand-sigil { color:#d89b5e; font-size:1rem; }
+  .mission-grid {
+    width:min(760px, 92vw); display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:10px; margin:1.35em 0 .8em;
+  }
+  .mission-card {
+    min-height:88px; padding:13px 14px; text-align:left;
+    background:rgba(255,255,255,.025); border:1px solid rgba(208,177,145,.14);
+    border-radius:7px;
+  }
+  .mission-card strong { display:block; margin-bottom:7px; color:#d5a16c; font-size:.62rem; letter-spacing:.19em; }
+  .mission-card span { display:block; color:#a99d91; font-size:.78rem; line-height:1.45; }
+  .menu-settings { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:14px; margin:12px 0 0; }
+  .menu-settings label { display:flex; align-items:center; gap:8px; color:#a99d91; font-size:.76rem; letter-spacing:.08em; }
+  .menu-settings select {
+    min-width:138px; padding:9px 30px 9px 11px; border-radius:5px;
+    background:#151311; color:#eee0cf; border:1px solid #51402f; font:inherit;
+  }
+  .menu-settings input { accent-color:#d89b5e; }
+  .screen .btn {
+    margin-top:1.1em; min-height:48px; padding:.9em 2.8em;
+    border-color:#c18b59; color:#f4dfc5; border-radius:4px;
+    background:linear-gradient(180deg,rgba(156,93,45,.16),rgba(55,33,22,.1));
+    font-weight:600; letter-spacing:.17em;
+  }
+  .screen .btn:hover { background:#d4a06b; border-color:#d4a06b; color:#0a0807; }
+  .btn.secondary {
+    margin-top:10px; padding:.7em 1.5em; min-height:42px;
+    border-color:#51483e; color:#b6a99a; font-size:.78rem;
+  }
+  .screen .hint { max-width:760px; text-align:center; line-height:2; color:#82786d; }
+  .results-grid { display:grid; grid-template-columns:repeat(4,minmax(72px,1fr)); gap:8px; width:min(620px,90vw); margin:18px 0 4px; }
+  .result-cell { padding:12px 8px; border:1px solid rgba(208,177,145,.14); background:rgba(255,255,255,.025); border-radius:5px; }
+  .result-cell strong { display:block; color:#f0d5b5; font-size:1.25rem; font-weight:400; }
+  .result-cell span { display:block; margin-top:4px; color:#83796e; font-size:.59rem; letter-spacing:.13em; text-transform:uppercase; }
+  #pause-btn {
+    position:absolute; top:22px; right:24px; pointer-events:auto; z-index:6;
+    width:42px; height:42px; border:1px solid rgba(240,230,211,.25); border-radius:5px;
+    background:rgba(0,0,0,.45); color:#ead8c3; font-size:1rem; cursor:pointer;
+  }
+  #beacon-readout {
+    position:absolute; top:78px; left:50%; transform:translateX(-50%);
+    max-width:min(76vw,440px); padding:7px 12px; border:1px solid rgba(216,155,94,.18);
+    border-radius:4px; background:rgba(0,0,0,.44); color:#c9a77f;
+    font-size:.62rem; letter-spacing:.16em; text-align:center; white-space:nowrap;
+  }
+  #hunt-timer { top:18px; }
+  #objective-box { max-width:320px; padding:12px 14px; border-left:2px solid rgba(216,155,94,.55); background:linear-gradient(90deg,rgba(0,0,0,.45),transparent); }
+  #vitals { padding:10px 12px; border-radius:5px; background:rgba(0,0,0,.38); }
+  #ammo-box { padding:9px 13px; min-width:82px; border-radius:5px; background:rgba(0,0,0,.42); }
+  #crosshair { filter:drop-shadow(0 0 3px #000); }
+  #touch-controls, #look-zone { display:none; }
+  .touch-device #look-zone {
+    display:block; position:absolute; z-index:1; top:0; right:0; bottom:0; width:64%;
+    pointer-events:auto; touch-action:none;
+  }
+  .touch-device #touch-controls { display:block; position:absolute; inset:0; z-index:8; pointer-events:none; }
+  .touch-device #move-stick {
+    position:absolute; left:max(14px,env(safe-area-inset-left)); bottom:max(20px,env(safe-area-inset-bottom));
+    width:128px; height:128px; border:1px solid rgba(234,216,195,.28); border-radius:50%;
+    background:rgba(8,8,10,.43); pointer-events:auto; touch-action:none;
+  }
+  #move-stick:before { content:""; position:absolute; inset:21px; border:1px dashed rgba(234,216,195,.15); border-radius:50%; }
+  #move-knob {
+    position:absolute; left:50%; top:50%; width:48px; height:48px; border-radius:50%;
+    transform:translate(-50%,-50%); background:rgba(209,157,103,.32);
+    border:1px solid rgba(239,204,164,.72); box-shadow:0 0 18px rgba(209,157,103,.16);
+  }
+  #move-stick span { position:absolute; bottom:-18px; left:0; width:100%; text-align:center; color:#a89b8b; font-size:.55rem; letter-spacing:.2em; }
+  #touch-actions {
+    position:absolute; right:max(14px,env(safe-area-inset-right)); bottom:max(19px,env(safe-area-inset-bottom));
+    display:grid; grid-template-columns:repeat(2,66px); gap:8px; pointer-events:none;
+  }
+  .touch-action {
+    width:66px; height:56px; min-width:0; padding:0 4px; border-radius:8px;
+    border:1px solid rgba(234,216,195,.32); background:rgba(8,8,10,.62); color:#eee0cf;
+    font-size:.59rem; font-weight:700; letter-spacing:.08em; pointer-events:auto !important;
+    touch-action:none; user-select:none; -webkit-user-select:none;
+  }
+  .touch-action.primary { background:rgba(131,60,37,.62); border-color:rgba(226,142,92,.68); }
+  .touch-action:active, .touch-action.active { background:rgba(200,125,71,.65); }
+  .touch-device #pause-btn { top:13px; right:13px; width:38px; height:38px; }
+  .touch-device #objective-box { top:12px; left:12px; max-width:56vw; padding:8px 10px; }
+  .touch-device #objective-text { font-size:.78rem; }
+  .touch-device #beacon-readout { top:95px; font-size:.54rem; max-width:70vw; }
+  .touch-device #hunt-timer { top:12px; left:50%; }
+  .touch-device #hunt-timer .time { font-size:1.5rem; }
+  .touch-device #vitals { left:13px; bottom:166px; width:145px; gap:7px; padding:8px; }
+  .touch-device .bar-label { width:48px; font-size:.58rem; }
+  .touch-device #ammo-box { right:13px; bottom:166px; min-width:58px; padding:7px; }
+  .touch-device #ammo-count { font-size:1.5rem; }
+  .touch-device #ectoplasm { bottom:9px; font-size:.65rem; }
+  .touch-device #channel-bar { bottom:160px; width:190px; }
+  .touch-device #interact-prompt { top:54%; font-size:.72rem; }
+  @media (max-width:680px) {
+    .mission-grid { grid-template-columns:1fr; gap:7px; max-width:440px; margin:.9em 0; }
+    .mission-card { min-height:0; padding:10px 12px; }
+    .mission-card span { font-size:.74rem; }
+    .screen h1 { font-size:clamp(2.25rem,12vw,3.2rem); }
+    .screen h2 { font-size:.78rem; letter-spacing:.3em; }
+    .story-copy { font-size:.85rem !important; }
+    .menu-settings { gap:10px; }
+    .screen .hint { font-size:.66rem; }
+    .upgrade-row { flex-wrap:wrap; justify-content:center; }
+    .upgrade-btn { padding:.65em .85em; font-size:.7rem; }
+    .results-grid { grid-template-columns:repeat(2,minmax(72px,1fr)); max-width:320px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *:before, *:after { scroll-behavior:auto !important; animation-duration:.01ms !important; transition-duration:.01ms !important; }
+  }
 </style>
 </head>
 <body>
 
 <div id="ui">
   <div id="start-screen" class="screen">
+    <div class="brand-mark"><span>FIELD DIVISION / CASE 03</span><span class="brand-sigil">✦</span></div>
     <h1>THE SEALING</h1>
-    <h2>House of Shadows</h2>
-    <p>Something has broken through in this house. Bullets only stagger the manifestations.<br>
-       Find the three ritual anchors. Light them. Survive the hunt. Seal the breach before dawn.</p>
-    <button id="start-btn" class="btn" type="button">Begin the Hunt</button>
+    <h2>HOUSE OF SHADOWS</h2>
+    <p class="story-copy">At 1:17 a.m., the house stopped appearing on every map. Three ward candles keep something beneath it from crossing over. Their light is failing. You have one night to restore the wards and close the breach.</p>
+    <div class="mission-grid">
+      <div class="mission-card"><strong>YOUR PURPOSE</strong><span>Find and rekindle all three ward anchors. Each restored ward makes the house more hostile.</span></div>
+      <div class="mission-card"><strong>THE THREAT</strong><span>Manifestations hunt by sight. Your ward-binder can stagger them, but the ritual—not the body count—ends the breach.</span></div>
+      <div class="mission-card"><strong>THE REWARD</strong><span>Earn ectoplasm, survive each 20-second hunt, and invest in permanent upgrades between attempts.</span></div>
+    </div>
+    <div class="menu-settings">
+      <label for="difficulty-select">THREAT LEVEL
+        <select id="difficulty-select">
+          <option value="story">Story — gentler hunts</option>
+          <option value="standard" selected>Standard — intended</option>
+          <option value="nightmare">Nightmare — relentless</option>
+        </select>
+      </label>
+      <label><input id="audio-check" type="checkbox" checked> Soundscape</label>
+      <label for="sensitivity-select">LOOK
+        <select id="sensitivity-select">
+          <option value="0.7">Slow</option><option value="1" selected>Normal</option><option value="1.4">Fast</option>
+        </select>
+      </label>
+    </div>
+    <button id="start-btn" class="btn" type="button">Enter the House</button>
     <div class="hint">
-      <kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Shift</kbd> sprint<br>
-      <kbd>Space</kbd> jump · <kbd>E</kbd> interact/light · <kbd>F</kbd> flashlight · <kbd>Click</kbd> shoot · <kbd>Esc</kbd> pause
+      <kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump<br>
+      <kbd>E</kbd> hold to channel · <kbd>F</kbd> flashlight · <kbd>Click</kbd> fire · <kbd>Esc</kbd> pause · <kbd>M</kbd> sound
     </div>
   </div>
 
   <div id="pause-screen" class="screen hidden">
+    <div class="brand-mark"><span>FIELD DIVISION / CASE 03</span></div>
     <h1>PAUSED</h1>
-    <p>The breach waits.</p>
-    <button id="resume-btn" class="btn" type="button">Resume</button>
-    <div class="hint"><kbd>Esc</kbd> to resume</div>
+    <h2>THE HOUSE IS LISTENING</h2>
+    <p>Your ritual progress is safe. Take a breath, then finish the work.</p>
+    <button id="resume-btn" class="btn" type="button">Resume the Ritual</button>
+    <button id="restart-pause-btn" class="btn secondary" type="button">Restart this run</button>
+    <button id="sound-pause-btn" class="btn secondary" type="button">Toggle sound · M</button>
+    <div class="hint"><kbd>Esc</kbd> to resume · <kbd>M</kbd> soundscape</div>
   </div>
 
   <div id="gameover-screen" class="screen hidden">
     <h1 id="gameover-title">YOU DIED</h1>
     <p id="gameover-msg">The manifestations consumed you.</p>
-    <button id="restart-btn" class="btn" type="button">Try Again</button>
+    <div class="results-grid" aria-live="polite">
+      <div class="result-cell"><strong id="result-time">00:00</strong><span>Run time</span></div>
+      <div class="result-cell"><strong id="result-kills">0</strong><span>Staggered</span></div>
+      <div class="result-cell"><strong id="result-wards">0 / 3</strong><span>Wards lit</span></div>
+      <div class="result-cell"><strong id="result-best">—</strong><span>Best clear</span></div>
+    </div>
+    <button id="restart-btn" class="btn" type="button">Run it back</button>
     <div id="upgrade-area" style="display:none; margin-top:1.4em;">
       <p style="margin-bottom:0.2em; font-size:0.8rem; color:#9a8c7a; letter-spacing:0.15em;">
         ECTOPLASM EARNED — SPEND IT BEFORE THE NEXT RUN
@@ -312,6 +478,9 @@
   </div>
 
   <div id="hud">
+    <div id="look-zone" aria-label="Drag to look around"></div>
+    <button id="pause-btn" type="button" aria-label="Pause game" title="Pause">Ⅱ</button>
+    <div id="beacon-readout">WARD BEACON · SEARCHING</div>
     <div id="crosshair"></div>
     <div id="vignette"></div>
     <div id="damage-flash"></div>
@@ -362,7 +531,18 @@
 
     <div id="ammo-box">
       <div id="ammo-count">12</div>
-      <div id="ammo-label">Ammo</div>
+      <div id="ammo-label">WARD-BINDER</div>
+    </div>
+    <div id="touch-controls" aria-label="Touch game controls">
+      <div id="move-stick" aria-label="Move joystick"><div id="move-knob"></div><span>MOVE</span></div>
+      <div id="touch-actions">
+        <button id="touch-fire" class="touch-action primary" type="button">FIRE</button>
+        <button id="touch-interact" class="touch-action" type="button">HOLD<br>LIGHT</button>
+        <button id="touch-sprint" class="touch-action" type="button">RUN</button>
+        <button id="touch-jump" class="touch-action" type="button">JUMP</button>
+        <button id="touch-flash" class="touch-action" type="button">LAMP</button>
+        <button id="touch-crouch" class="touch-action" type="button">CROUCH</button>
+      </div>
     </div>
   </div>
 </div>
@@ -389,6 +569,9 @@
     wire('upg-ammo', '__buyAmmo');
     wire('upg-battery', '__buyBattery');
     wire('upg-channel', '__buyChannel');
+    wire('restart-pause-btn', '__restartGame');
+    wire('sound-pause-btn', '__toggleAudio');
+    wire('pause-btn', '__pauseGame');
     window.__flushPending = function () {
       for (var k in pending) {
         if (typeof window[k] === 'function') window[k]();
