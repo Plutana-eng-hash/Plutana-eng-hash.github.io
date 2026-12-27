@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#09090b">
 <meta name="description" content="The Sealing: House of Shadows — a first-person survival horror ritual. Restore the three wards, survive the hunts, and close the breach before dawn.">
 <title>The Sealing — House of Shadows</title>
@@ -1717,7 +1717,7 @@ function gameOver(win) {
   upg.style.display = 'block';
   screen.classList.remove('hidden');
   document.getElementById('hud').classList.remove('active');
-  suspendAudio();
+  window.setTimeout(suspendAudio, win ? 1350 : 450);
 }
 function shoot() {
   if (gameState !== 'playing' || fireTimer > 0) return;
