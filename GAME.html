@@ -2016,9 +2016,18 @@ function setupInput() {
     else if (e.code === 'Escape' && gameState === 'paused') resumeGame();
     if (e.code === 'KeyC' && gameState === 'playing') player.crouching = !player.crouching;
     if (e.code === 'KeyF' && gameState === 'playing') toggleFlashlight();
+    if (e.code === 'KeyE' && gameState === 'playing') interactPressed = true;
+    if (e.code === 'KeyR' && gameState === 'playing') beginReload();
+    if (e.code === 'Digit1' && gameState === 'playing') switchWeapon('service');
+    if (e.code === 'Digit2' && gameState === 'playing') switchWeapon('carbine');
+    if (e.code === 'Digit3' && gameState === 'playing') switchWeapon('shotgun');
+    if (e.code === 'Digit4' && gameState === 'playing') switchWeapon('arc');
     if (e.code === 'KeyM') toggleAudio();
   });
-  addEventListener('keyup', e => { keys[e.code] = false; });
+  addEventListener('keyup', e => {
+    keys[e.code] = false;
+    if(e.code==='KeyE') interactPressed=false;
+  });
 
   const canvas = renderer.domElement;
   let fallbackPointer = null;
@@ -2078,8 +2087,12 @@ function setupInput() {
   });
 
   addEventListener('mousedown', e => {
-    if (gameState === 'playing' && pointerLocked && e.button === 0) shoot();
+    if (gameState !== 'playing' || !pointerLocked) return;
+    if(e.button===0) shoot();
+    if(e.button===2) adsActive=true;
   });
+  addEventListener('mouseup', e => { if(e.button===2) adsActive=false; });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
 
   addEventListener('blur', () => {
     clearInputState();
@@ -2104,6 +2117,8 @@ function setupInput() {
 
 function clearInputState() {
   for (const key of Object.keys(keys)) keys[key] = false;
+  interactPressed = false;
+  adsActive = false;
   touchMoveX = 0;
   touchMoveY = 0;
   touchSprint = false;
@@ -2207,7 +2222,7 @@ function setupTouchControls() {
     el.addEventListener('lostpointercapture', release);
   };
   bindHold('touch-fire', () => { touchShoot = true; shoot(); }, () => { touchShoot = false; });
-  bindHold('touch-interact', () => { touchInteract = true; }, () => { touchInteract = false; });
+  bindHold('touch-interact', () => { touchInteract = true; interactPressed = true; }, () => { touchInteract = false; });
   bindHold('touch-sprint', () => { touchSprint = true; }, () => { touchSprint = false; });
   bindHold('touch-jump', () => { touchJump = true; }, () => { touchJump = false; });
 
@@ -2546,8 +2561,9 @@ function updatePlayer(dt) {
 
   const wantsSprint = keys['ShiftLeft'] || keys['ShiftRight'] || touchSprint;
   const isSprinting = wantsSprint && player.stamina > 0 && !player.crouching;
-  if (isSprinting) player.stamina = Math.max(0, player.stamina - 25 * dt);
-  else player.stamina = Math.min(100, player.stamina + 18 * dt);
+  const fleetSpeed = perks.fleet ? 1.18 : 1;
+  if (isSprinting) player.stamina = Math.max(0, player.stamina - (perks.fleet?19:25) * dt);
+  else player.stamina = Math.min(100, player.stamina + (perks.fleet?29:18) * dt);
 
   if (flashlightOn) {
     battery = Math.max(0, battery - BATTERY_DRAIN * dt);
@@ -2576,7 +2592,7 @@ function updatePlayer(dt) {
     const len = Math.hypot(mx, mz);
     mx /= len;
     mz /= len;
-    const speed = MOVE_SPEED * (isSprinting ? SPRINT_MULT : 1) * (player.crouching ? 0.55 : 1);
+    const speed = MOVE_SPEED * fleetSpeed * (isSprinting ? SPRINT_MULT : 1) * (player.crouching ? 0.55 : 1);
     player.vel.x = mx * speed;
     player.vel.z = mz * speed;
   } else {
