@@ -2713,6 +2713,7 @@ function updateAnchors(dt) {
   }
 }
 function lightAnchor(anchor) {
+  if (!anchor || anchor.userData.lit || roundActive) return;
   anchor.userData.lit = true;
   anchor.userData.flame.material.color.set(0xffdd66);
   anchor.userData.glow.intensity = 3.0;
@@ -2720,97 +2721,77 @@ function lightAnchor(anchor) {
   anchor.userData.ring.material.emissive.set(0x7f3d18);
   anchor.userData.ring.material.emissiveIntensity = 0.9;
   litAnchors++;
-  ecto += 1;
+  ecto += 75;
   saveGame();
 
   const dot = document.getElementById(`anchor-dot-${anchor.userData.index}`);
   if (dot) dot.className = 'anchor-dot lit';
+  const siteNames=['Chapel Relay','Waterworks Relay','Lumber Yard Relay'];
   document.getElementById('objective-text').textContent =
-    `Ward ${litAnchors} of ${ANCHOR_COUNT} restored. Survive the surge.`;
-  showToast(`Ward ${litAnchors} of ${ANCHOR_COUNT} restored · +1 ectoplasm. The hunt begins.`);
+    `${siteNames[anchor.userData.index]} online. Prepare for incoming undead.`;
+  showToast(`${siteNames[anchor.userData.index]} restored · +75 Essence. Incoming wave!`);
   playSfx('anchor');
   updateHUD();
-  startHuntPhase();
+  startHuntPhase(false);
 }
 
-function startHuntPhase() {
+function startHuntPhase(finale = false) {
+  if (roundActive) return;
+  roundNumber = finale ? Math.max(4,roundNumber+1) : roundNumber+1;
   huntPhase = true;
-  if (scene.fog) scene.fog.density = 0.029;
-  huntTimer = HUNT_DURATION * difficultyProfile().hunt;
-  document.getElementById('hunt-timer').classList.add('active');
-  document.getElementById('objective-text').textContent =
-    `Survive the ${Math.ceil(huntTimer)}-second hunt. Keep moving.`;
+  roundActive = true;
+  intermissionTimer = 0;
+  enemiesToSpawn = finale ? 10 + roundNumber*2 : 4 + roundNumber*2 + litAnchors;
+  spawnWaveTimer = 0.8;
+  if (scene.fog) scene.fog.density = 0.012 + Math.min(0.006,roundNumber*0.0007);
+  if (ambientGain && audioContext) ambientGain.gain.setTargetAtTime(0.075,audioContext.currentTime,0.3);
+  document.getElementById('round-count').textContent=String(roundNumber).padStart(2,'0');
+  document.getElementById('round-status').textContent=finale?'WARDEN WAVE':'HOSTILES INBOUND';
+  document.getElementById('objective-text').textContent=finale
+    ? 'Defeat the Warden and hold the radio tower.'
+    : `Round ${roundNumber}: survive the undead. ${enemiesToSpawn} hostiles approaching.`;
+  showToast(finale?'FINAL ROUND · THE WARDEN IS COMING':'ROUND '+roundNumber+' · INCOMING HOSTILES');
   playSfx('hunt');
-  if (ambientGain && audioContext) ambientGain.gain.setTargetAtTime(0.075, audioContext.currentTime, 0.3);
-
-  // The house returns some banished manifestations once. They never pay twice.
-  let returned = 0;
-  const maxReturn = Math.min(2, CREATURE_COUNT - creatures.length);
-  const spawnPoints = [[-14, 0, -14], [14, 0, -14], [-14, 0, 14], [14, 0, 14]];
-  for (const creature of defeatedCreatures) {
-    if (returned >= maxReturn) break;
-    const data = creature.userData;
-    if (data.revived) continue;
-    data.revived = true;
-    data.hp = data.maxHp;
-    data.state = 'CHASE';
-    data.staggerTimer = 0;
-    data.attackCooldown = 1.1;
-    data.detectDelay = 0;
-    data.losTimer = 0;
-    data.chaseSpeed = data.baseChaseSpeed * difficultyProfile().speed;
-    data.detectionRange = data.baseDetectionRange * (difficulty === 'nightmare' ? 1.05 : 1);
-    const point = spawnPoints[(litAnchors + returned - 1) % spawnPoints.length];
-    creature.position.set(point[0], 0, point[2]);
-    data.lastSeenPlayerPos.copy(player.pos);
-    scene.add(creature);
-    creatures.push(creature);
-    returned++;
-  }
-
-  for (const c of creatures) {
-    c.userData.chaseSpeed *= 1.25;
-    c.userData.detectionRange *= 1.4;
-    c.userData.state = 'CHASE';
-    c.userData.lastSeenPlayerPos.copy(player.pos);
-  }
-  for (const l of lights) {
-    l.flickerAmount = 0.9;
-    l.speed = 6.0;
-  }
+  if(finale) spawnWaveEnemy(true);
+  for(const light of lights){light.flickerAmount=0.65;light.speed=4.8;}
 }
+
 function updateHuntPhase(dt) {
-  if (!huntPhase) return;
-  huntTimer -= dt;
-  document.getElementById('hunt-time').textContent = Math.max(0, huntTimer).toFixed(1);
+  if (!roundActive) return;
+  if (spawnWaveTimer>0) spawnWaveTimer-=dt;
+  if (enemiesToSpawn>0 && spawnWaveTimer<=0 && creatures.length<MAX_ACTIVE_ENEMIES) {
+    if(spawnWaveEnemy(false)) enemiesToSpawn--;
+    spawnWaveTimer=Math.max(0.48,1.22-roundNumber*0.045);
+  }
+  document.getElementById('round-count').textContent=String(roundNumber).padStart(2,'0');
+  document.getElementById('round-status').textContent=
+    enemiesToSpawn>0?`INCOMING · ${enemiesToSpawn}`:`REMAINING · ${creatures.length}`;
 
-  if (huntTimer <= 0) {
-    huntPhase = false;
-    document.getElementById('hunt-timer').classList.remove('active');
-    for (const c of creatures) {
-      c.userData.chaseSpeed /= 1.25;
-      c.userData.detectionRange /= 1.4;
-      c.userData.state = 'PATROL';
-      c.userData.detectDelay = 0.8;
-    }
-    for (const l of lights) {
-      l.flickerAmount = 0.25 + Math.random() * 0.3;
-      l.speed = 1.2 + Math.random() * 2.2;
-    }
-
-    if (ambientGain && audioContext) ambientGain.gain.setTargetAtTime(0.045, audioContext.currentTime, 0.5);
-    if (scene.fog) scene.fog.density = 0.018;
-    if (litAnchors >= ANCHOR_COUNT) {
+  if(enemiesToSpawn===0 && creatures.length===0) {
+    roundActive=false;
+    huntPhase=false;
+    intermissionTimer=7;
+    if(ambientGain && audioContext) ambientGain.gain.setTargetAtTime(0.045,audioContext.currentTime,0.5);
+    if(scene.fog) scene.fog.density=0.0048;
+    for(const light of lights){light.flickerAmount=0.14+Math.random()*0.16;light.speed=1.0+Math.random()*1.8;}
+    document.getElementById('round-status').textContent='ROUND CLEAR';
+    if(finalBossSpawned) {
+      showToast('THE WARDEN FALLS. THE SIGNAL IS YOURS.');
       finishSealing();
+    } else if(litAnchors>=ANCHOR_COUNT) {
+      document.getElementById('objective-text').textContent='Return to the radio tower in the southeast. Activate the final transmission.';
+      showToast('All relays are live. Reach the radio tower and transmit.');
     } else {
-      document.getElementById('objective-text').textContent = 'The surge has passed. Find the next ward beacon.';
-      showToast('The house exhales. Find the next ward before it wakes again.');
+      document.getElementById('objective-text').textContent='Wave cleared. Travel to the next field relay and activate it.';
+      showToast('Wave cleared. Scavenge the county before activating the next relay.');
     }
   }
 }
+
 function finishSealing() {
   gameOver(true);
 }
+
 
 function updateCreatures(dt) {
   if (gameState !== 'playing') return;
@@ -2877,8 +2858,23 @@ function updateCreatures(dt) {
 
     if (data.attackCooldown > 0) data.attackCooldown -= dt;
 
-    data.bobPhase += dt * 4;
-    creature.position.y = Math.sin(data.bobPhase) * 0.03;
+    data.bobPhase += dt * (data.type==='runner'?7:data.type==='brute'?2.4:4.3);
+    creature.position.y = Math.abs(Math.sin(data.bobPhase))*0.035;
+    if(data.pose){
+      const stride=Math.sin(data.bobPhase)*0.62;
+      data.pose.legs[0].rotation.x=stride;
+      data.pose.legs[1].rotation.x=-stride;
+      data.pose.arms[0].rotation.x=-stride*0.8+(data.type==='brute'?0.2:0);
+      data.pose.arms[1].rotation.x=stride*0.8+(data.type==='brute'?0.2:0);
+      data.pose.arms[0].rotation.z=-0.14;
+      data.pose.arms[1].rotation.z=0.14;
+      data.pose.headPivot.rotation.z=Math.sin(data.bobPhase*0.5)*0.06;
+      if(data.staggerTimer>0){
+        data.pose.headPivot.rotation.x=0.28;
+        data.pose.arms[0].rotation.x=-0.9;
+        data.pose.arms[1].rotation.x=-0.9;
+      }else data.pose.headPivot.rotation.x=0;
+    }
   }
 }
 
