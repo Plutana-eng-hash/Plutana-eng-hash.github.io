@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#09090b">
 <meta name="description" content="The Sealing: House of Shadows — a first-person survival horror ritual. Restore the three wards, survive the hunts, and close the breach before dawn.">
-<title>The Sealing — House of Shadows</title>
+<title>The Sealing — Ashwood County</title>
 <style>
   html, body {
     margin: 0; overflow: hidden; background: #000;
@@ -403,6 +403,53 @@
     .upgrade-btn { padding:.65em .85em; font-size:.7rem; }
     .results-grid { grid-template-columns:repeat(2,minmax(72px,1fr)); max-width:320px; }
   }
+
+  #round-panel {
+    position:absolute; top:20px; left:50%; transform:translateX(-50%);
+    min-width:100px; text-align:center; padding:7px 17px;
+    border:1px solid rgba(224,192,155,.16); border-radius:5px;
+    background:rgba(5,8,9,.53);
+  }
+  #round-panel .label { color:#d8b383; font-size:.58rem; letter-spacing:.23em; }
+  #round-count { color:#f5e1c6; font-size:2.05rem; line-height:1.1; font-weight:300; letter-spacing:.08em; }
+  #round-status { margin-top:3px; color:#9ca49a; font-size:.54rem; letter-spacing:.14em; }
+  #map-panel {
+    position:absolute; top:82px; right:20px; width:154px; padding:7px;
+    border:1px solid rgba(216,191,162,.17); border-radius:5px;
+    background:rgba(4,7,8,.66); pointer-events:none;
+  }
+  #minimap { display:block; width:140px; height:140px; border-radius:3px; }
+  #map-caption { padding-top:5px; text-align:center; color:#a89a88; font-size:.53rem; letter-spacing:.19em; }
+  #economy-panel {
+    position:absolute; top:22px; right:190px; display:flex; flex-direction:column; gap:8px;
+    padding:9px 12px; border-left:2px solid rgba(216,155,94,.55); background:rgba(0,0,0,.28);
+  }
+  #economy-panel div { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  #economy-panel span { color:#958a7d; font-size:.56rem; letter-spacing:.18em; }
+  #economy-panel strong { color:#f0d5b5; font-size:.9rem; font-weight:500; font-variant-numeric:tabular-nums; }
+  #weapon-hint {
+    position:absolute; right:22px; bottom:100px; color:rgba(226,211,194,.5);
+    font-size:.55rem; letter-spacing:.12em; text-align:right;
+  }
+  #interact-prompt { max-width:min(82vw,540px); text-align:center; z-index:4; }
+  #interact-prompt kbd { color:#eac08f; }
+  #vitals { bottom:34px; }
+  #ammo-box { min-width:154px; }
+  #ammo-count { font-size:2rem; white-space:nowrap; }
+  #ammo-label { font-size:.58rem; max-width:150px; }
+  .touch-device #round-panel { top:10px; left:50%; min-width:76px; padding:4px 10px; }
+  .touch-device #round-count { font-size:1.5rem; }
+  .touch-device #map-panel { top:65px; right:9px; width:92px; padding:4px; }
+  .touch-device #minimap { width:82px; height:82px; }
+  .touch-device #map-caption { font-size:.42rem; }
+  .touch-device #economy-panel { top:66px; right:110px; padding:6px; gap:5px; }
+  .touch-device #economy-panel span { font-size:.46rem; }
+  .touch-device #economy-panel strong { font-size:.7rem; }
+  .touch-device #weapon-hint { display:none; }
+  .touch-device #ammo-box { right:13px; bottom:166px; min-width:86px; }
+  .touch-device #ammo-count { font-size:1.25rem; }
+  .touch-device #ammo-label { max-width:84px; font-size:.46rem; }
+  .touch-device #vitals { bottom:166px; }
   @media (prefers-reduced-motion: reduce) {
     *, *:before, *:after { scroll-behavior:auto !important; animation-duration:.01ms !important; transition-duration:.01ms !important; }
   }
@@ -414,12 +461,12 @@
   <div id="start-screen" class="screen">
     <div class="brand-mark"><span>FIELD DIVISION / CASE 03</span><span class="brand-sigil">✦</span></div>
     <h1>THE SEALING</h1>
-    <h2>HOUSE OF SHADOWS</h2>
-    <p class="story-copy">At 1:17 a.m., the house stopped appearing on every map. Three ward candles keep something beneath it from crossing over. Their light is failing. You have one night to restore the wards and close the breach.</p>
+    <h2>ASHWOOD COUNTY · DEAD SIGNAL</h2>
+    <p class="story-copy">The county went dark after a signal nobody can explain. Roads are blocked, the dead are moving, and four relay sites have gone silent. Scavenge the wilderness, rebuild your arsenal, restore the three field relays, then fight your way to the radio tower and send one last signal.</p>
     <div class="mission-grid">
-      <div class="mission-card"><strong>YOUR PURPOSE</strong><span>Find and rekindle all three ward anchors. Each restored ward makes the house more hostile.</span></div>
-      <div class="mission-card"><strong>THE THREAT</strong><span>Manifestations hunt by sight. Your ward-binder can stagger them, but the ritual—not the body count—ends the breach.</span></div>
-      <div class="mission-card"><strong>THE REWARD</strong><span>Earn ectoplasm, survive each 20-second hunt, and invest in permanent upgrades between attempts.</span></div>
+      <div class="mission-card"><strong>EXPLORE</strong><span>Cross forests, service roads, the chapel, waterworks, lumber yard and abandoned radio station. Search every site for supplies.</span></div>
+      <div class="mission-card"><strong>SURVIVE</strong><span>Round-based undead waves get larger and tougher. Earn Essence, keep moving, and use the terrain to control the horde.</span></div>
+      <div class="mission-card"><strong>BUILD YOUR RUN</strong><span>Buy weapons, roll the mystery crate, earn perks, upgrade at the Forge and recover salvage between waves.</span></div>
     </div>
     <div class="menu-settings">
       <label for="difficulty-select">THREAT LEVEL
@@ -480,7 +527,7 @@
   <div id="hud">
     <div id="look-zone" aria-label="Drag to look around"></div>
     <button id="pause-btn" type="button" aria-label="Pause game" title="Pause">Ⅱ</button>
-    <div id="beacon-readout">WARD BEACON · SEARCHING</div>
+    <div id="beacon-readout">FIELD RELAY · SEARCHING</div>
     <div id="crosshair"></div>
     <div id="vignette"></div>
     <div id="damage-flash"></div>
@@ -488,8 +535,8 @@
     <div id="toast"></div>
 
     <div id="objective-box">
-      <div id="objective-title">Objective</div>
-      <div id="objective-text">Find and light the ritual anchors.</div>
+      <div id="objective-title">FIELD OBJECTIVE</div>
+      <div id="objective-text">Restore the three field relays.</div>
       <div id="anchor-progress">
         <div class="anchor-dot" id="anchor-dot-0"></div>
         <div class="anchor-dot" id="anchor-dot-1"></div>
@@ -497,18 +544,24 @@
       </div>
     </div>
 
-    <div id="hunt-timer">
-      <div class="label">HUNT PHASE</div>
-      <div class="time" id="hunt-time">20.0</div>
+    <div id="round-panel">
+      <div class="label" id="round-label">ROUND</div>
+      <div class="time" id="round-count">00</div>
+      <div id="round-status">FIELD CLEAR</div>
     </div>
 
-    <div id="interact-prompt">
-      Hold <kbd>E</kbd> to light the anchor
+    <div id="map-panel">
+      <canvas id="minimap" width="180" height="180"></canvas>
+      <div id="map-caption">ASHWOOD COUNTY</div>
     </div>
 
-    <div id="channel-bar">
-      <div id="channel-fill"></div>
+    <div id="economy-panel">
+      <div><span>ESSENCE</span><strong id="ecto-count">500</strong></div>
+      <div><span>SALVAGE</span><strong id="salvage-count">0</strong></div>
     </div>
+
+    <div id="interact-prompt">Press <kbd>E</kbd> to interact</div>
+    <div id="channel-bar"><div id="channel-fill"></div></div>
 
     <div id="vitals">
       <div class="bar-wrap">
@@ -525,26 +578,23 @@
       </div>
     </div>
 
-    <div id="ectoplasm">
-      Ectoplasm: <span id="ecto-count">0</span>
-    </div>
-
     <div id="ammo-box">
-      <div id="ammo-count">12</div>
-      <div id="ammo-label">WARD-BINDER</div>
+      <div id="ammo-count">12 / 72</div>
+      <div id="ammo-label">SERVICE PISTOL</div>
     </div>
+    <div id="weapon-hint">1 PISTOL · 2 RIFLE · 3 SHOTGUN · R RELOAD · RMB AIM</div>
     <div id="touch-controls" aria-label="Touch game controls">
       <div id="move-stick" aria-label="Move joystick"><div id="move-knob"></div><span>MOVE</span></div>
       <div id="touch-actions">
         <button id="touch-fire" class="touch-action primary" type="button">FIRE</button>
-        <button id="touch-interact" class="touch-action" type="button">HOLD<br>LIGHT</button>
+        <button id="touch-interact" class="touch-action" type="button">USE<br>LIGHT</button>
         <button id="touch-sprint" class="touch-action" type="button">RUN</button>
         <button id="touch-jump" class="touch-action" type="button">JUMP</button>
         <button id="touch-flash" class="touch-action" type="button">LAMP</button>
         <button id="touch-crouch" class="touch-action" type="button">CROUCH</button>
       </div>
     </div>
-  </div>
+  </div>  </div>
 </div>
 
 <script>
