@@ -2986,16 +2986,17 @@ function updateLights(dt) {
 }
 
 function updateHUD() {
-  if (!player) return;
-  document.getElementById('health-fill').style.width = `${Math.max(0, player.health)}%`;
-  document.getElementById('stamina-fill').style.width = `${Math.max(0, player.stamina)}%`;
-  document.getElementById('battery-fill').style.width = `${batteryMax > 0 ? Math.max(0, battery / batteryMax) * 100 : 0}%`;
-  document.getElementById('ammo-count').textContent = ammo;
-  document.getElementById('ecto-count').textContent = ecto;
-  const health = document.getElementById('health-fill');
-  if (health) health.style.filter = player.health < 30 ? 'brightness(1.5)' : 'none';
+  if(!player)return;
+  const healthMax=player.maxHealth||100;
+  document.getElementById('health-fill').style.width=`${Math.max(0,player.health/healthMax*100)}%`;
+  document.getElementById('stamina-fill').style.width=`${Math.max(0,player.stamina)}%`;
+  document.getElementById('battery-fill').style.width=`${batteryMax>0?Math.max(0,battery/batteryMax)*100:0}%`;
+  document.getElementById('ecto-count').textContent=ecto;
+  document.getElementById('salvage-count').textContent=salvage;
+  const health=document.getElementById('health-fill');
+  if(health)health.style.filter=player.health<30?'brightness(1.5)':'none';
+  updateAmmoReadout();
 }
-
 function flashDamage() {
   const el = document.getElementById('damage-flash');
   el.classList.add('show');
@@ -3003,31 +3004,30 @@ function flashDamage() {
 }
 
 function animate() {
-  if (document.hidden) return;
-  const dt = Math.min(clock.getDelta(), 0.05);
-
-  if (gameState === 'playing') {
-    runDuration += dt;
+  if(document.hidden)return;
+  const dt=Math.min(clock.getDelta(),0.05);
+  if(gameState==='playing'){
+    runDuration+=dt;
     updatePlayer(dt);
     updateAnchors(dt);
     updateHuntPhase(dt);
     updateCreatures(dt);
     updateLights(dt);
-    if (fireTimer > 0) fireTimer -= dt;
-    if (touchShoot && fireTimer <= 0 && ammo > 0) shoot();
-    if (touchShoot && ammo <= 0 && fireTimer <= 0) touchShoot = false;
-    hudRefreshTimer += dt;
-    if (hudRefreshTimer >= 0.12) {
-      hudRefreshTimer = 0;
+    if(fireTimer>0)fireTimer-=dt;
+    if(touchShoot && fireTimer<=0 && weaponInventory[currentWeapon].ammo>0)shoot();
+    if(touchShoot && weaponInventory[currentWeapon].ammo<=0 && fireTimer<=0)touchShoot=false;
+    hudRefreshTimer+=dt;
+    if(hudRefreshTimer>=0.12){
+      hudRefreshTimer=0;
       updateHUD();
+      updateMinimap();
     }
-  } else {
+  }else{
     updateLights(dt);
   }
-
   updateWeapon(dt);
   updateAtmosphere(dt);
-  renderer.render(scene, camera);
+  renderer.render(scene,camera);
 }
 init();
 if (window.__flushPending) window.__flushPending();
