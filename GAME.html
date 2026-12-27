@@ -684,7 +684,7 @@ let ammo = BASE_AMMO;
 let fireTimer = 0;
 let raycaster = new THREE.Raycaster();
 let pointerLocked = false;
-let ecto = 0;
+let ecto = 500;
 
 let anchors = [];
 let litAnchors = 0;
@@ -714,10 +714,10 @@ let salvage = 0, finalSealUnlocked = false, finalBossSpawned = false;
 let worldStations = [], worldPickups = [], nearestStation = null;
 let interactPressed = false, interactCooldown = 0;
 let currentWeapon = 'service', weaponInventory = {
-  service: { name:'Service Pistol', damage:2, magazine:12, ammo:12, reserve:72, maxReserve:120, fireDelay:0.28, pellets:1, tier:0, automatic:false },
-  carbine: { name:'Ranger Carbine', damage:2.4, magazine:30, ammo:30, reserve:120, maxReserve:240, fireDelay:0.105, pellets:1, tier:0, automatic:true },
-  shotgun: { name:'Coach Shotgun', damage:1.6, magazine:6, ammo:6, reserve:36, maxReserve:60, fireDelay:0.78, pellets:7, tier:0, automatic:false },
-  arc: { name:'Storm Arc', damage:5, magazine:18, ammo:18, reserve:72, maxReserve:144, fireDelay:0.18, pellets:1, tier:0, automatic:true }
+  service: { name:'Service Pistol', damage:2, magazine:12, ammo:12, reserve:72, maxReserve:120, fireDelay:0.28, pellets:1, tier:0, automatic:false, unlocked:true },
+  carbine: { name:'Ranger Carbine', damage:2.4, magazine:30, ammo:30, reserve:120, maxReserve:240, fireDelay:0.105, pellets:1, tier:0, automatic:true, unlocked:false },
+  shotgun: { name:'Coach Shotgun', damage:1.6, magazine:6, ammo:6, reserve:36, maxReserve:60, fireDelay:0.78, pellets:7, tier:0, automatic:false, unlocked:false },
+  arc: { name:'Storm Arc', damage:5, magazine:18, ammo:18, reserve:72, maxReserve:144, fireDelay:0.18, pellets:1, tier:0, automatic:true, unlocked:false }
 };
 let reloadTimer = 0, isReloading = false, adsActive = false, weaponBob = 0;
 let perks = { vitality:false, quickHands:false, fleet:false, scavenger:false, secondWind:false };
@@ -746,7 +746,19 @@ function loadSave() {
     wins = Math.max(0, Math.floor(Number(data.wins) || 0));
     bestTime = Number.isFinite(data.bestTime) && data.bestTime > 0 ? data.bestTime : 0;
     salvage = Math.max(0, Math.floor(Number(data.salvage) || 0));
-    perks = { ...perks, ...(data.perks && typeof data.perks === 'object' ? data.perks : {}) };
+    if(data.weapons && typeof data.weapons==='object') {
+      for(const [key,saved] of Object.entries(data.weapons)) {
+        if(!weaponInventory[key] || !saved || typeof saved!=='object') continue;
+        const weapon=weaponInventory[key];
+        weapon.unlocked=key==='service'?true:saved.unlocked===true;
+        weapon.tier=Math.max(0,Math.min(3,Math.floor(Number(saved.tier)||0)));
+        weapon.damage=Math.max(0.5,Math.min(40,Number(saved.damage)||weapon.damage));
+        weapon.magazine=Math.max(1,Math.min(120,Math.floor(Number(saved.magazine)||weapon.magazine)));
+        weapon.ammo=Math.max(0,Math.min(weapon.magazine,Math.floor(Number(saved.ammo)||0)));
+        weapon.reserve=Math.max(0,Math.min(weapon.maxReserve,Math.floor(Number(saved.reserve)||0)));
+        weapon.maxReserve=Math.max(weapon.reserve,Math.min(600,Math.floor(Number(saved.maxReserve)||weapon.maxReserve)));
+      }
+    }
   } catch (e) {}
 }
 
@@ -754,7 +766,8 @@ function saveGame() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       ecto, upgrades, difficulty, mouseSensitivity, audioEnabled,
-      runsPlayed, wins, bestTime, salvage, perks
+      runsPlayed, wins, bestTime, salvage,
+      weapons:Object.fromEntries(Object.entries(weaponInventory).map(([key,w])=>[key,{unlocked:w.unlocked,tier:w.tier,damage:w.damage,magazine:w.magazine,ammo:w.ammo,reserve:w.reserve,maxReserve:w.maxReserve}]))
     }));
   } catch (e) {}
 }
@@ -1534,6 +1547,7 @@ function setupPlayer() {
     crouching: false,
     stamina: 100,
     health: 100,
+    maxHealth: 100,
     bobTimer: 0,
   };
 }
@@ -2239,81 +2253,58 @@ function requestLock() {
 
 function startGame() {
   if (gameState === 'playing') return;
-  const difficultySelect = document.getElementById('difficulty-select');
-  const sensitivitySelect = document.getElementById('sensitivity-select');
-  const audioCheck = document.getElementById('audio-check');
-  if (difficultySelect && DIFFICULTIES[difficultySelect.value]) difficulty = difficultySelect.value;
-  if (sensitivitySelect) mouseSensitivity = Number(sensitivitySelect.value) || 1;
-  if (audioCheck) audioEnabled = audioCheck.checked;
+  const difficultySelect=document.getElementById('difficulty-select');
+  const sensitivitySelect=document.getElementById('sensitivity-select');
+  const audioCheck=document.getElementById('audio-check');
+  if(difficultySelect && DIFFICULTIES[difficultySelect.value])difficulty=difficultySelect.value;
+  if(sensitivitySelect)mouseSensitivity=Number(sensitivitySelect.value)||1;
+  if(audioCheck)audioEnabled=audioCheck.checked;
 
-  // The title-screen threat selector must also affect the first run's pre-spawned enemies.
-  for (const creature of creatures) {
-    const data = creature.userData;
-    data.hp = Math.ceil(CREATURE_HP * difficultyProfile().health);
-    data.maxHp = data.hp;
-    data.chaseSpeed = data.baseChaseSpeed * difficultyProfile().speed;
-    data.detectionRange = data.baseDetectionRange * (difficulty === 'nightmare' ? 1.05 : 1);
-    data.attackDamage = Math.round((data.type === 'stalker' ? 15 : 10) * difficultyProfile().damage);
-  }
-
-  gameState = 'playing';
+  gameState='playing';
   document.getElementById('start-screen').classList.add('hidden');
   document.getElementById('hud').classList.add('active');
-  if (!touchMode) requestLock();
+  if(!touchMode)requestLock();
   resumeAudio();
 
-  player.pos.set(0, 0, 0);
-  player.vel.set(0, 0, 0);
-  player.yaw = 0;
-  player.pitch = 0;
-  player.health = 100;
-  player.stamina = 100;
-  player.crouching = false;
-  player.eyeHeight = 1.65;
+  perks={vitality:false,quickHands:false,fleet:false,scavenger:false,secondWind:false};
+  player.pos.set(0,0,0);player.vel.set(0,0,0);
+  player.yaw=0;player.pitch=0;player.maxHealth=100;player.health=100;player.stamina=100;
+  player.crouching=false;player.eyeHeight=1.65;
+  batteryMax=currentBatteryMax();battery=batteryMax;
+  flashlightOn=true;flashlight.intensity=8;
+  kills=0;fireTimer=0;weaponRecoil=0;muzzleTimer=0;reloadTimer=0;isReloading=false;adsActive=false;
+  for(const [key,weapon] of Object.entries(weaponInventory)){
+    if(key==='service'){weapon.ammo=weapon.magazine;weapon.reserve=Math.min(weapon.maxReserve,72);}
+    else if(weapon.unlocked){weapon.ammo=weapon.magazine;weapon.reserve=Math.min(weapon.maxReserve,Math.max(weapon.reserve,weapon.magazine*2));}
+  }
+  if(!weaponInventory[currentWeapon].unlocked)currentWeapon='service';
+  rebuildWeaponModel(currentWeapon);
+  ammo=weaponInventory[currentWeapon].ammo;
 
-  batteryMax = currentBatteryMax();
-  battery = batteryMax;
-  flashlightOn = true;
-  flashlight.intensity = 7;
-  ammo = currentAmmoMax();
-  kills = 0;
-  fireTimer = 0;
-  weaponRecoil = 0;
-  muzzleTimer = 0;
-  muzzleFlash.visible = false;
-  muzzleLight.intensity = 0;
-
-  litAnchors = 0;
-  huntPhase = false;
-  huntTimer = 0;
-  channeling = false;
-  channelProgress = 0;
-  channelAnchor = null;
-  nearestAnchor = null;
-  defeatedCreatures = [];
-  runStartedAt = performance.now();
-  runDuration = 0;
-  runsPlayed++;
-  hudRefreshTimer = 0;
+  litAnchors=0;huntPhase=false;roundActive=false;roundNumber=0;
+  enemiesToSpawn=0;spawnWaveTimer=0;intermissionTimer=0;
+  finalSealUnlocked=false;finalBossSpawned=false;
+  channeling=false;channelProgress=0;channelAnchor=null;nearestAnchor=null;
+  defeatedCreatures=[];interactPressed=false;interactCooldown=0;
+  runStartedAt=performance.now();runDuration=0;runsPlayed++;hudRefreshTimer=0;
   clearInputState();
 
-  for (const a of anchors) {
-    a.userData.lit = false;
-    a.userData.flame.material.color.set(0xffaa55);
-    a.userData.glow.intensity = 0;
+  for(const a of anchors){
+    a.userData.lit=false;a.userData.flame.material.color.set(0xffaa55);a.userData.glow.intensity=0;
+    a.userData.ring.material.color.set(0x4b3424);a.userData.ring.material.emissive.set(0x25150d);a.userData.ring.material.emissiveIntensity=0.25;
   }
-  for (let i = 0; i < ANCHOR_COUNT; i++) {
-    document.getElementById(`anchor-dot-${i}`).className = 'anchor-dot';
+  for(let i=0;i<ANCHOR_COUNT;i++)document.getElementById(`anchor-dot-${i}`).className='anchor-dot';
+  for(const station of worldStations){
+    station.purchased=false;station.orb.material.emissiveIntensity=1.8;station.light.intensity=1.1;
   }
-
-  document.getElementById('objective-text').textContent = 'Locate the first ward. Follow the beacon.';
-  document.getElementById('hunt-timer').classList.remove('active');
+  for(const pickup of worldPickups){pickup.available=true;pickup.respawn=0;pickup.group.visible=true;}
+  document.getElementById('objective-text').textContent='Travel to the Chapel Relay in the northwest and restore it.';
+  document.getElementById('beacon-readout').textContent='FIELD RELAY · SEARCHING';
+  document.getElementById('round-count').textContent='00';
+  document.getElementById('round-status').textContent='EXPLORE';
   document.getElementById('channel-bar').classList.remove('active');
-  document.getElementById('ecto-count').textContent = ecto;
-  saveGame();
-  updateHUD();
-  updateSoundButtons();
-  showToast(touchMode ? 'Use the left stick to move. Drag the right side to look.' : 'Find the first ward. Your beacon points the way.');
+  saveGame();updateHUD();updateMinimap();updateSoundButtons();
+  showToast(touchMode?'Left stick to move · drag the right side to look.':'Explore Ashwood County. Find the first relay.');
 }
 function pauseGame() {
   if (gameState !== 'playing') return;
