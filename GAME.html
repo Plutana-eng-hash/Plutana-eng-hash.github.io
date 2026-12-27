@@ -829,6 +829,7 @@ function init() {
   setupAtmosphere();
   setupPlayer();
   spawnAnchors();
+  spawnWorldStations();
   spawnCreatures();
   setupFlashlight();
   setupInput();
@@ -1219,6 +1220,267 @@ function spawnAnchors() {
     scene.add(group);
     anchors.push(group);
   }
+}
+
+
+function addStation(kind,name,x,z,color,cost=0,description='') {
+  const group = new THREE.Group();
+  const baseMat = new THREE.MeshStandardMaterial({ color:0x282d30, metalness:0.72, roughness:0.34 });
+  const glowMat = new THREE.MeshStandardMaterial({ color, emissive:color, emissiveIntensity:1.8, metalness:0.2, roughness:0.24 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.78,0.92,0.34,12),baseMat);
+  base.position.y=0.17; group.add(base);
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.5,1.4,10),baseMat);
+  column.position.y=1.0; group.add(column);
+  const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.43,1),glowMat);
+  orb.position.y=1.95; group.add(orb);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.72,0.045,8,32),glowMat);
+  ring.position.y=1.92; ring.rotation.x=Math.PI/2; group.add(ring);
+  const light = new THREE.PointLight(color,1.1,9,1.7);
+  light.position.y=2.1; group.add(light);
+  group.position.set(x,0,z);
+  scene.add(group);
+  const station={kind,name,cost,description,position:group.position,group,orb,ring,light,purchased:false,available:true};
+  worldStations.push(station);
+  return station;
+}
+
+function addWorldPickup(kind,x,z,amount=1) {
+  const group=new THREE.Group();
+  const colors={ammo:0xd08b39,medkit:0xb94b3e,salvage:0x7f9b9c,essence:0x73b9c2,battery:0xd5b75e};
+  const mat=new THREE.MeshStandardMaterial({color:colors[kind]||0xd0b37c,emissive:colors[kind]||0xd0b37c,emissiveIntensity:0.2,metalness:0.28,roughness:0.55});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.48,0.5),mat);
+  body.position.y=0.34; group.add(body);
+  const strap=new THREE.Mesh(new THREE.BoxGeometry(0.68,0.07,0.12),new THREE.MeshStandardMaterial({color:0x252a2a,roughness:0.8}));
+  strap.position.y=0.42; group.add(strap);
+  if(kind==='medkit'){
+    const crossMat=new THREE.MeshBasicMaterial({color:0xffe7d3});
+    const crossV=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.32,0.04),crossMat);
+    crossV.position.set(0,0.35,-0.27); group.add(crossV);
+    const crossH=new THREE.Mesh(new THREE.BoxGeometry(0.28,0.09,0.04),crossMat);
+    crossH.position.set(0,0.35,-0.27); group.add(crossH);
+  }
+  const glow=new THREE.PointLight(colors[kind]||0xd0b37c,0.5,4,2);
+  glow.position.y=0.5; group.add(glow);
+  group.position.set(x,0,z); scene.add(group);
+  worldPickups.push({kind,amount,group,position:group.position,available:true,respawn:0,phase:Math.random()*6});
+}
+
+function spawnWorldStations() {
+  worldStations=[];
+  worldPickups=[];
+  addStation('weapon','WALL BUY · RANGER CARBINE',-3,6,0xdba85f,150,'Unlock the Ranger Carbine');
+  addStation('mystery','MYSTERY CRATE',4,-5,0x69c9d2,180,'A random weapon. The county decides.');
+  addStation('forge','WEAPON FORGE',7,3,0xffa45f,300,'Upgrade your current weapon');
+  addStation('vitality','FIELD MEDIC',-7,-3,0xe16c58,125,'Increase maximum health');
+  addStation('quickHands','QUICK HANDS',-10,3,0xd0c27e,125,'Reload faster');
+  addStation('fleet','STAMIN-UP',10,-4,0x77bd7d,110,'Move and recover stamina faster');
+  addStation('scavenger','SCAVENGER',10,1,0x87b5c4,140,'Earn more Essence and salvage');
+  addStation('ammo','AMMO DEPOT',2,10,0xc78e51,90,'Refill ammunition');
+  addStation('seal','RADIO TOWER · FINAL TRANSMISSION',55,55,0x9d86df,0,'Restore all relays, then activate the transmitter');
+
+  const pickupDefs=[
+    ['ammo',-48,-48,1],['medkit',-60,-43,1],['salvage',-49,-35,2],
+    ['ammo',48,-48,1],['battery',62,-48,1],['salvage',61,-39,2],
+    ['medkit',-49,60,1],['ammo',-62,48,1],['salvage',-47,48,2],
+    ['essence',30,25,2],['ammo',-30,-19,1],['medkit',22,35,1],
+    ['salvage',-22,33,2],['battery',37,-18,1],['essence',-32,14,2]
+  ];
+  pickupDefs.forEach(d=>addWorldPickup(...d));
+}
+
+function collectWorldPickup(pickup) {
+  if (!pickup.available) return;
+  pickup.available=false;
+  pickup.group.visible=false;
+  pickup.respawn=48;
+  switch(pickup.kind){
+    case 'ammo': {
+      const weapon=weaponInventory[currentWeapon];
+      const gain=Math.min(weapon.maxReserve-weapon.reserve,Math.ceil(weapon.magazine*1.7));
+      weapon.reserve+=gain;
+      showToast(gain>0?`Ammo recovered · +${gain} rounds.`:'Ammo cache found. Your reserves are full.');
+      break;
+    }
+    case 'medkit': {
+      const maxHealth=player.maxHealth||100;
+      const heal=Math.min(maxHealth-player.health,42);
+      player.health+=heal;
+      showToast(heal>0?`First aid used · +${Math.round(heal)} health.`:'First-aid kit found. You are already healthy.');
+      break;
+    }
+    case 'salvage':
+      salvage+=pickup.amount;
+      showToast(`Scrap recovered · +${pickup.amount} salvage.`);
+      break;
+    case 'essence':
+      ecto+=pickup.amount*50;
+      showToast(`Essence vial recovered · +${pickup.amount*50}.`);
+      break;
+    case 'battery':
+      battery=Math.min(batteryMax,battery+35);
+      showToast('Battery cell recovered · +35% charge.');
+      break;
+  }
+  updateHUD();
+  saveGame();
+}
+
+function useWorldStation(station) {
+  if (!station || interactCooldown>0) return;
+  const cost=station.cost||0;
+  if (station.kind==='seal') {
+    if (litAnchors<ANCHOR_COUNT) {
+      showToast(`Transmitter offline · ${ANCHOR_COUNT-litAnchors} relays still need power.`);
+      return;
+    }
+    if (roundActive) { showToast('Clear the active wave before transmitting.'); return; }
+    if (finalBossSpawned) return;
+    finalBossSpawned=true;
+    startHuntPhase(true);
+    interactCooldown=1.2;
+    return;
+  }
+  if (station.purchased) { showToast('This field station has already been used.'); return; }
+  if (ecto<cost) {
+    showToast(`Need ${cost-ecto} more Essence.`);
+    return;
+  }
+  ecto-=cost;
+  station.purchased=true;
+  station.orb.material.emissiveIntensity=0.35;
+  station.light.intensity=0.15;
+  interactCooldown=1.2;
+
+  if (station.kind==='weapon') {
+    weaponInventory.carbine.unlocked=true;
+    switchWeapon('carbine');
+  } else if (station.kind==='mystery') {
+    const choices=['carbine','shotgun','arc'];
+    const pick=choices[Math.floor(Math.random()*choices.length)];
+    weaponInventory[pick].unlocked=true;
+    weaponInventory[pick].ammo=weaponInventory[pick].magazine;
+    weaponInventory[pick].reserve=Math.min(weaponInventory[pick].maxReserve,weaponInventory[pick].reserve+weaponInventory[pick].magazine*2);
+    switchWeapon(pick);
+    showToast(`Mystery crate revealed: ${weaponInventory[pick].name}.`);
+  } else if (station.kind==='forge') {
+    const weapon=weaponInventory[currentWeapon];
+    if (weapon.tier>=3) {
+      ecto+=cost;
+      showToast('This weapon is already at maximum forge level.');
+      station.purchased=false;
+      return;
+    }
+    weapon.tier++;
+    weapon.damage*=1.32;
+    const oldMag=weapon.magazine;
+    weapon.magazine=Math.ceil(weapon.magazine*1.22);
+    weapon.ammo=Math.min(weapon.magazine,weapon.ammo+(weapon.magazine-oldMag));
+    weapon.reserve=Math.min(weapon.maxReserve,weapon.reserve+oldMag);
+    weapon.maxReserve=Math.ceil(weapon.maxReserve*1.12);
+    station.purchased=false;
+    showToast(`${weapon.name} upgraded · MK ${weapon.tier}.`);
+    rebuildWeaponModel(currentWeapon);
+  } else if (station.kind==='vitality') {
+    perks.vitality=true;
+    player.maxHealth=140;
+    player.health=Math.min(140,player.health+40);
+  } else if (station.kind==='quickHands') {
+    perks.quickHands=true;
+  } else if (station.kind==='fleet') {
+    perks.fleet=true;
+    player.stamina=100;
+  } else if (station.kind==='scavenger') {
+    perks.scavenger=true;
+  } else if (station.kind==='ammo') {
+    for (const weapon of Object.values(weaponInventory)) {
+      if (weapon.unlocked || weapon===weaponInventory.service) {
+        weapon.ammo=weapon.magazine;
+        weapon.reserve=weapon.maxReserve;
+      }
+    }
+    updateAmmoReadout();
+    station.purchased=false;
+  }
+  saveGame();
+  updateHUD();
+}
+
+function updateWorldInteractables(dt) {
+  if (interactCooldown>0) interactCooldown-=dt;
+  for (const pickup of worldPickups) {
+    if (!pickup.available) {
+      pickup.respawn-=dt;
+      if (pickup.respawn<=0) {
+        pickup.available=true;
+        pickup.group.visible=true;
+      }
+      continue;
+    }
+    const distance=pickup.position.distanceTo(player.pos);
+    pickup.group.position.y=Math.sin(performance.now()*0.0018+pickup.phase)*0.10;
+    pickup.group.rotation.y+=dt*0.55;
+    if (distance<1.75) collectWorldPickup(pickup);
+  }
+
+  nearestStation=null;
+  let best=Infinity;
+  for (const station of worldStations) {
+    if (station.kind!=='seal' && station.purchased) continue;
+    const d=station.position.distanceTo(player.pos);
+    if (d<3.1 && d<best) { nearestStation=station; best=d; }
+    station.orb.rotation.y+=dt*0.8;
+    station.ring.rotation.z+=dt*0.36;
+    station.orb.position.y=1.95+Math.sin(performance.now()*0.0015+station.position.x)*0.10;
+  }
+
+  const prompt=document.getElementById('interact-prompt');
+  if (nearestStation) {
+    prompt.classList.add('show');
+    prompt.innerHTML=`${stationPrompt(nearestStation)} <kbd>${touchMode?'USE':'E'}</kbd>`;
+  }
+  if (interactPressed) {
+    if (nearestStation) useWorldStation(nearestStation);
+    interactPressed=false;
+  }
+  return !!nearestStation;
+}
+
+function stationPrompt(station) {
+  if (station.kind==='seal') return litAnchors>=ANCHOR_COUNT?'Activate the final transmission':'Transmitter offline · restore all relays';
+  return `${station.name} · ${station.cost} Essence`;
+}
+
+function updateMinimap() {
+  const canvas=document.getElementById('minimap');
+  if (!canvas || !player) return;
+  const ctx=canvas.getContext('2d');
+  if (!ctx) return;
+  const w=canvas.width,h=canvas.height,scale=w/200;
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle='#26312b';ctx.fillRect(0,0,w,h);
+  ctx.strokeStyle='rgba(190,177,143,.25)';ctx.lineWidth=5;
+  ctx.beginPath();ctx.moveTo(w/2,0);ctx.lineTo(w/2,h);ctx.moveTo(0,h/2);ctx.lineTo(w,h/2);ctx.stroke();
+  ctx.strokeStyle='rgba(184,148,105,.35)';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(w/2,h/2);ctx.lineTo(w/2-55*scale,h/2+45*scale);ctx.moveTo(w/2,h/2);ctx.lineTo(w/2+55*scale,h/2+45*scale);ctx.moveTo(w/2,h/2);ctx.lineTo(w/2-55*scale,h/2-55*scale);ctx.moveTo(w/2,h/2);ctx.lineTo(w/2+55*scale,h/2-55*scale);ctx.stroke();
+  const mapPoint=(x,z)=>({x:w/2+x*scale,y:h/2+z*scale});
+  for (const anchor of anchors) {
+    const p=mapPoint(anchor.position.x,anchor.position.z);
+    ctx.fillStyle=anchor.userData.lit?'#e3bd75':'#d07f51';
+    ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();
+  }
+  for (const station of worldStations) {
+    const p=mapPoint(station.position.x,station.position.z);
+    ctx.fillStyle=station.kind==='seal'?'#9b89df':'#7d9fa0';
+    ctx.fillRect(p.x-2,p.y-2,4,4);
+  }
+  for (const enemy of creatures) {
+    const p=mapPoint(enemy.position.x,enemy.position.z);
+    ctx.fillStyle=enemy.userData.isBoss?'#ff3737':'#d76a5a';
+    ctx.fillRect(p.x-2,p.y-2,4,4);
+  }
+  const playerPoint=mapPoint(player.pos.x,player.pos.z);
+  ctx.save();ctx.translate(playerPoint.x,playerPoint.y);ctx.rotate(player.yaw);
+  ctx.fillStyle='#f4e4c7';ctx.beginPath();ctx.moveTo(0,-6);ctx.lineTo(4.2,5);ctx.lineTo(0,3);ctx.lineTo(-4.2,5);ctx.closePath();ctx.fill();ctx.restore();
 }
 
 function setupLighting() {
@@ -2098,6 +2360,7 @@ function restartGame() {
   setupAtmosphere();
   setupPlayer();
   spawnAnchors();
+  spawnWorldStations();
   spawnCreatures();
   setupFlashlight();
 
