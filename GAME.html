@@ -513,12 +513,12 @@
     <button id="restart-btn" class="btn" type="button">Run it back</button>
     <div id="upgrade-area" style="display:none; margin-top:1.4em;">
       <p style="margin-bottom:0.2em; font-size:0.8rem; color:#9a8c7a; letter-spacing:0.15em;">
-        ECTOPLASM EARNED — SPEND IT BEFORE THE NEXT RUN
+        ESSENCE EARNED — INVEST BEFORE THE NEXT RUN
       </p>
       <div class="upgrade-row">
-        <button id="upg-ammo" class="upgrade-btn" type="button">+4 Ammo (2 ecto)</button>
-        <button id="upg-battery" class="upgrade-btn" type="button">+30s Battery (2 ecto)</button>
-        <button id="upg-channel" class="upgrade-btn" type="button">Faster Channel (3 ecto)</button>
+        <button id="upg-ammo" class="upgrade-btn" type="button">Larger magazine · 150 Essence</button>
+        <button id="upg-battery" class="upgrade-btn" type="button">Longer lamp · 125 Essence</button>
+        <button id="upg-channel" class="upgrade-btn" type="button">Faster relays · 175 Essence</button>
       </div>
       <p id="ecto-display" style="margin-top:0.8em; font-size:0.85rem; color:#7ec880;"></p>
     </div>
@@ -852,9 +852,9 @@ function init() {
   window.__startGame = startGame;
   window.__resumeGame = resumeGame;
   window.__restartGame = restartGame;
-  window.__buyAmmo = () => buyUpgrade('ammo', 2);
-  window.__buyBattery = () => buyUpgrade('battery', 2);
-  window.__buyChannel = () => buyUpgrade('channel', 3);
+  window.__buyAmmo = () => buyUpgrade('ammo', 150);
+  window.__buyBattery = () => buyUpgrade('battery', 125);
+  window.__buyChannel = () => buyUpgrade('channel', 175);
   window.__toggleAudio = toggleAudio;
   window.__pauseGame = pauseGame;
 
@@ -865,14 +865,23 @@ function init() {
   updateHUD();
 }
 
-function buyUpgrade(type, cost) {
-  if (ecto < cost) return;
-  ecto -= cost;
+function buyUpgrade(type,cost) {
+  if(ecto<cost)return;
+  ecto-=cost;
   upgrades[type]++;
+  if(type==='ammo'){
+    const weapon=weaponInventory.service;
+    weapon.magazine=currentAmmoMax();
+    weapon.maxReserve=Math.max(weapon.maxReserve,weapon.magazine*8);
+    weapon.ammo=weapon.magazine;
+    weapon.reserve=Math.min(weapon.maxReserve,weapon.reserve+24);
+    if(currentWeapon==='service')rebuildWeaponModel('service');
+  }
   saveGame();
-  document.getElementById('ecto-count').textContent = ecto;
+  updateHUD();
   refreshUpgradeUI();
 }
+
 
 function refreshUpgradeUI() {
   const display = document.getElementById('ecto-display');
@@ -918,8 +927,10 @@ function buildHouse() {
     mesh.receiveShadow = true;
     scene.add(mesh);
     mesh.updateMatrixWorld(true);
-    colliders.push(new THREE.Box3().setFromObject(mesh));
-    if (blocksSight) wallMeshes.push(mesh);
+    if (blocksSight) {
+      colliders.push(new THREE.Box3().setFromObject(mesh));
+      wallMeshes.push(mesh);
+    }
     return mesh;
   }
 
@@ -1288,6 +1299,7 @@ function spawnWorldStations() {
   addStation('quickHands','QUICK HANDS',-10,3,0xd0c27e,125,'Reload faster');
   addStation('fleet','STAMIN-UP',10,-4,0x77bd7d,110,'Move and recover stamina faster');
   addStation('scavenger','SCAVENGER',10,1,0x87b5c4,140,'Earn more Essence and salvage');
+  addStation('secondWind','SECOND WIND',-13,-1,0xc76d73,220,'One emergency recovery when you fall');
   addStation('ammo','AMMO DEPOT',2,10,0xc78e51,90,'Refill ammunition');
   addStation('seal','RADIO TOWER · FINAL TRANSMISSION',55,55,0x9d86df,0,'Restore all relays, then activate the transmitter');
 
@@ -1404,6 +1416,8 @@ function useWorldStation(station) {
     player.stamina=100;
   } else if (station.kind==='scavenger') {
     perks.scavenger=true;
+  } else if (station.kind==='secondWind') {
+    perks.secondWind=true;
   } else if (station.kind==='ammo') {
     for (const weapon of Object.values(weaponInventory)) {
       if (weapon.unlocked || weapon===weaponInventory.service) {
@@ -2222,7 +2236,7 @@ function setupTouchControls() {
     el.addEventListener('lostpointercapture', release);
   };
   bindHold('touch-fire', () => { touchShoot = true; shoot(); }, () => { touchShoot = false; });
-  bindHold('touch-interact', () => { touchInteract = true; interactPressed = true; }, () => { touchInteract = false; });
+  bindHold('touch-interact', () => { touchInteract = true; interactPressed = true; }, () => { touchInteract = false; interactPressed = false; });
   bindHold('touch-sprint', () => { touchSprint = true; }, () => { touchSprint = false; });
   bindHold('touch-jump', () => { touchJump = true; }, () => { touchJump = false; });
 
@@ -2389,14 +2403,14 @@ function gameOver(win) {
 
   if (win) {
     title.textContent = 'BREACH SEALED';
-    msg.textContent = 'All three wards held. The house is quiet again. Ectoplasm reward: +5.';
-    ecto += 5;
+    msg.textContent = 'The Warden is down. Ashwood County can hear the signal again. +500 Essence.';
+    ecto += 500;
     wins++;
     if (!bestTime || runDuration < bestTime) bestTime = runDuration;
     playSfx('win');
   } else {
-    title.textContent = 'THE HOUSE CLAIMED YOU';
-    msg.textContent = 'The wards went dark. Recover, improve your kit, and try to finish the ritual.';
+    title.textContent = 'THE HORDE OVERWHELMED YOU';
+    msg.textContent = 'Ashwood County is still out there. Rebuild your loadout, unlock a new route and push farther next run.';
     playSfx('death');
   }
 
@@ -2920,13 +2934,23 @@ function checkLineOfSight(fromPos, toPos) {
 }
 
 function damagePlayer(amount) {
-  if (gameState !== 'playing') return;
-  player.health = Math.max(0, player.health - amount);
+  if(gameState!=='playing')return;
+  player.health=Math.max(0,player.health-amount);
   updateHUD();
   flashDamage();
   playSfx('damage');
-  if (player.health <= 0) gameOver(false);
+  if(player.health<=0 && perks.secondWind){
+    perks.secondWind=false;
+    player.health=Math.min(player.maxHealth||100,48);
+    player.stamina=100;
+    showToast('SECOND WIND · you refused to fall.');
+    updateHUD();
+    saveGame();
+    return;
+  }
+  if(player.health<=0)gameOver(false);
 }
+
 
 function updateLights(dt) {
   for (let i = 0; i < lights.length; i++) {
@@ -2964,6 +2988,11 @@ function animate() {
   const dt=Math.min(clock.getDelta(),0.05);
   if(gameState==='playing'){
     runDuration+=dt;
+    const aimFov=adsActive?49:76;
+    if(Math.abs(camera.fov-aimFov)>0.05){
+      camera.fov=THREE.MathUtils.lerp(camera.fov,aimFov,Math.min(1,dt*12));
+      camera.updateProjectionMatrix();
+    }
     updatePlayer(dt);
     updateAnchors(dt);
     updateHuntPhase(dt);
