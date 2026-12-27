@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#09090b">
-<meta name="description" content="The Sealing: House of Shadows — a first-person survival horror ritual. Restore the three wards, survive the hunts, and close the breach before dawn.">
+<meta name="description" content="The Sealing: Ashwood County — an open-world survival adventure with round-based undead waves. Restore the three wards, survive the hunts, and close the breach before dawn.">
 <title>The Sealing — Ashwood County</title>
 <style>
   html, body {
@@ -507,7 +507,7 @@
         </select>
       </label>
     </div>
-    <button id="start-btn" class="btn" type="button">Enter the House</button>
+    <button id="start-btn" class="btn" type="button">Enter Ashwood County</button>
     <div class="hint" id="controls-hint">
       <kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump<br>
       <kbd>E</kbd> interact · <kbd>R</kbd> reload · <kbd>1–4</kbd> weapons · <kbd>G</kbd> shock charge · <kbd>RMB</kbd> aim · <kbd>Esc</kbd> pause
@@ -517,7 +517,7 @@
   <div id="pause-screen" class="screen hidden">
     <div class="brand-mark"><span>FIELD DIVISION / CASE 03</span></div>
     <h1>PAUSED</h1>
-    <h2>THE HOUSE IS LISTENING</h2>
+    <h2>THE COUNTY IS LISTENING</h2>
     <p>Your ritual progress is safe. Take a breath, then finish the work.</p>
     <button id="resume-btn" class="btn" type="button">Resume the Ritual</button>
     <button id="restart-pause-btn" class="btn secondary" type="button">Restart this run</button>
@@ -886,7 +886,7 @@ function init() {
 
   clock = new THREE.Clock();
 
-  buildHouse();
+  buildCountyWorld();
   setupLighting();
   setupAtmosphere();
   setupPlayer();
@@ -947,7 +947,7 @@ function refreshUpgradeUI() {
   }
 }
 
-function buildHouse() {
+function buildCountyWorld() {
   // Ashwood County: a continuous outdoor play space with connected landmarks.
   const groundMat = new THREE.MeshStandardMaterial({ color: 0x343c32, roughness: 1 });
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x292c2d, roughness: 0.97 });
@@ -2060,7 +2060,7 @@ function playSfx(kind) {
 }
 
 function spawnCreatures() {
-  // Enemies are spawned by the round director, not parked inside the old house.
+  // Enemies are spawned by the round director, spawned by the round director across the county.
   creatures = [];
 }
 
@@ -2536,7 +2536,7 @@ function restartGame() {
   camera.position.set(0,1.65,0);
   camera.rotation.order='YXZ';
 
-  buildHouse();
+  buildCountyWorld();
   setupLighting();
   setupAtmosphere();
   setupPlayer();
