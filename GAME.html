@@ -1018,7 +1018,7 @@ function setupPlayer() {
 function setupFlashlight() {
   flashlight = new THREE.SpotLight(0xfff0d8, 7, 55, Math.PI / 5, 0.5, 1.0);
   flashlight.position.set(0, 0, 0);
-  flashlight.castShadow = true;
+  flashlight.castShadow = !touchMode;
   flashlight.shadow.mapSize.set(512, 512);
   flashlight.shadow.camera.near = 0.5;
   flashlight.shadow.camera.far = 55;
@@ -1028,6 +1028,152 @@ function setupFlashlight() {
   camera.add(flashlight.target);
   flashlight.target.position.set(0, 0, -1);
   scene.add(camera);
+
+  // A compact ward-binder gives every shot immediate visual feedback.
+  weaponGroup = new THREE.Group();
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x24262d, metalness: 0.78, roughness: 0.32 });
+  const warmMetal = new THREE.MeshStandardMaterial({ color: 0x76563b, metalness: 0.62, roughness: 0.42 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x8b4f2c, emissive: 0xb65321, emissiveIntensity: 1.4, metalness: 0.25, roughness: 0.28 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.46), darkMetal);
+  body.position.set(0, 0, 0);
+  weaponGroup.add(body);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.25, 0.18), warmMetal);
+  grip.position.set(0, -0.17, 0.08);
+  grip.rotation.x = -0.16;
+  weaponGroup.add(grip);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.52, 10), warmMetal);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0.035, -0.31);
+  weaponGroup.add(barrel);
+  const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 10), glass);
+  coil.rotation.x = Math.PI / 2;
+  coil.position.set(0, 0.105, 0.04);
+  weaponGroup.add(coil);
+  const sight = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.045, 0.12), warmMetal);
+  sight.position.set(0, 0.11, -0.19);
+  weaponGroup.add(sight);
+
+  muzzleFlash = new THREE.Mesh(
+    new THREE.ConeGeometry(0.095, 0.3, 7),
+    new THREE.MeshBasicMaterial({ color: 0xffcc75, transparent: true, opacity: 0.95 })
+  );
+  muzzleFlash.rotation.x = -Math.PI / 2;
+  muzzleFlash.position.set(0, 0.035, -0.64);
+  muzzleFlash.visible = false;
+  weaponGroup.add(muzzleFlash);
+  muzzleLight = new THREE.PointLight(0xffa64e, 0, 5, 2);
+  muzzleLight.position.set(0, 0.04, -0.67);
+  weaponGroup.add(muzzleLight);
+
+  weaponGroup.position.set(0.36, -0.28, -0.62);
+  weaponGroup.rotation.set(-0.06, 0.04, -0.025);
+  camera.add(weaponGroup);
+}
+
+function updateWeapon(dt) {
+  if (!weaponGroup) return;
+  weaponRecoil = Math.max(0, weaponRecoil - dt * 0.75);
+  muzzleTimer = Math.max(0, muzzleTimer - dt);
+  const moving = player && player.onGround && (Math.abs(player.vel.x) + Math.abs(player.vel.z) > 0.2);
+  const sway = moving ? Math.sin(player.bobTimer) * 0.012 : 0;
+  weaponGroup.position.x = 0.36 + sway;
+  weaponGroup.position.y = -0.28 + Math.abs(sway) * 0.5;
+  weaponGroup.position.z = -0.62 + weaponRecoil;
+  weaponGroup.rotation.z = -0.025 + sway * 0.65;
+  if (muzzleFlash) muzzleFlash.visible = muzzleTimer > 0;
+  if (muzzleLight) muzzleLight.intensity = muzzleTimer > 0 ? 3.5 * (muzzleTimer / 0.075) : 0;
+}
+
+function ensureAudio() {
+  if (!audioEnabled || audioContext) return;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  try {
+    audioContext = new AudioContextClass();
+    masterGain = audioContext.createGain();
+    masterGain.gain.value = audioEnabled ? 0.42 : 0;
+    masterGain.connect(audioContext.destination);
+
+    const hum = audioContext.createOscillator();
+    hum.type = 'sine';
+    hum.frequency.value = 43;
+    ambientGain = audioContext.createGain();
+    ambientGain.gain.value = 0.045;
+    hum.connect(ambientGain);
+    ambientGain.connect(masterGain);
+    hum.start();
+
+    const upperHum = audioContext.createOscillator();
+    upperHum.type = 'triangle';
+    upperHum.frequency.value = 64.5;
+    const upperGain = audioContext.createGain();
+    upperGain.gain.value = 0.012;
+    upperHum.connect(upperGain);
+    upperGain.connect(masterGain);
+    upperHum.start();
+    audioContext.resume().catch(() => {});
+  } catch (err) {
+    audioContext = null;
+    masterGain = null;
+  }
+}
+
+function resumeAudio() {
+  if (!audioEnabled) return;
+  ensureAudio();
+  if (audioContext && audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+  if (masterGain) masterGain.gain.setTargetAtTime(0.42, audioContext.currentTime, 0.08);
+}
+
+function suspendAudio() {
+  if (audioContext && audioContext.state === 'running') audioContext.suspend().catch(() => {});
+}
+
+function updateSoundButtons() {
+  const button = document.getElementById('sound-pause-btn');
+  if (button) button.textContent = audioEnabled ? 'Soundscape: on · M' : 'Soundscape: off · M';
+  const check = document.getElementById('audio-check');
+  if (check) check.checked = audioEnabled;
+  if (masterGain && audioContext) masterGain.gain.setTargetAtTime(audioEnabled ? 0.42 : 0, audioContext.currentTime, 0.06);
+}
+
+function toggleAudio() {
+  audioEnabled = !audioEnabled;
+  if (audioEnabled) resumeAudio();
+  else if (masterGain && audioContext) masterGain.gain.setTargetAtTime(0, audioContext.currentTime, 0.06);
+  updateSoundButtons();
+  saveGame();
+}
+
+function playSfx(kind) {
+  if (!audioEnabled) return;
+  ensureAudio();
+  if (!audioContext || !masterGain) return;
+  const sounds = {
+    shot:   { start: 145, end: 42, duration: 0.13, volume: 0.22, type: 'sawtooth' },
+    hit:    { start: 620, end: 260, duration: 0.09, volume: 0.12, type: 'triangle' },
+    anchor: { start: 250, end: 860, duration: 0.55, volume: 0.18, type: 'sine' },
+    hunt:   { start: 112, end: 54, duration: 0.7, volume: 0.2, type: 'square' },
+    damage: { start: 92, end: 38, duration: 0.24, volume: 0.2, type: 'triangle' },
+    death:  { start: 190, end: 28, duration: 1.1, volume: 0.24, type: 'sine' },
+    win:    { start: 310, end: 920, duration: 1.25, volume: 0.2, type: 'sine' }
+  };
+  const sound = sounds[kind];
+  if (!sound) return;
+  try {
+    const now = audioContext.currentTime;
+    const osc = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    osc.type = sound.type;
+    osc.frequency.setValueAtTime(sound.start, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(1, sound.end), now + sound.duration);
+    gain.gain.setValueAtTime(sound.volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + sound.duration);
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + sound.duration + 0.02);
+  } catch (err) {}
 }
 
 function spawnCreatures() {
