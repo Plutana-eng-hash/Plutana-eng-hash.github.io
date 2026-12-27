@@ -2459,67 +2459,73 @@ function gameOver(win) {
   window.setTimeout(suspendAudio, 1350);
 }
 function shoot() {
-  if (gameState !== 'playing' || fireTimer > 0) return;
-  if (ammo <= 0) {
-    showToast('Ward-binder empty. Restore the wards to earn more ectoplasm.');
-    fireTimer = 0.6;
+  if(gameState!=='playing' || fireTimer>0 || isReloading) return;
+  const weapon=weaponInventory[currentWeapon];
+  if(!weapon) return;
+  if(weapon.ammo<=0){
+    beginReload();
+    if(weapon.reserve<=0)showToast('Magazine empty · find an ammo cache or visit the Ammo Depot.');
     return;
   }
-  ammo--;
-  fireTimer = FIRE_COOLDOWN;
-  weaponRecoil = 0.14;
-  muzzleTimer = 0.075;
+  weapon.ammo--;
+  ammo=weapon.ammo;
+  fireTimer=weapon.fireDelay*(adsActive?1.06:1);
+  weaponRecoil=currentWeapon==='shotgun'?0.23:currentWeapon==='arc'?0.18:0.13;
+  muzzleTimer=currentWeapon==='shotgun'?0.11:0.075;
   playSfx('shot');
-  updateHUD();
+  updateAmmoReadout();
 
-  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-  raycaster.far = 30;
-  const creatureHits = raycaster.intersectObjects(creatures, true);
-  const wallHits = raycaster.intersectObjects(wallMeshes, false);
-  const nearestCreature = creatureHits.length ? creatureHits[0] : null;
-  const nearestWall = wallHits.length ? wallHits[0] : null;
+  raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+  raycaster.far=currentWeapon==='service'?48:currentWeapon==='shotgun'?32:78;
+  const creatureHits=raycaster.intersectObjects(creatures,true);
+  const wallHits=raycaster.intersectObjects(wallMeshes,false);
+  const nearestCreature=creatureHits.length?creatureHits[0]:null;
+  const nearestWall=wallHits.length?wallHits[0]:null;
 
-  if (nearestCreature && (!nearestWall || nearestCreature.distance < nearestWall.distance)) {
-    let obj = nearestCreature.object;
-    while (obj.parent && !creatures.includes(obj)) obj = obj.parent;
-    if (creatures.includes(obj)) {
-      damageCreature(obj, BULLET_DAMAGE);
+  if(nearestCreature && (!nearestWall || nearestCreature.distance<nearestWall.distance)){
+    let root=nearestCreature.object;
+    const headshot=nearestCreature.object.name==='zombie-head';
+    while(root.parent && !creatures.includes(root))root=root.parent;
+    if(creatures.includes(root)){
+      const pelletFactor=weapon.pellets>1?2.65:1;
+      damageCreature(root,weapon.damage*pelletFactor*(headshot?2.1:1),headshot);
       showHitmarker();
+      if(headshot)showToast('HEADSHOT');
     }
-  } else if (nearestWall) {
-    spawnImpact(nearestWall.point);
-  }
+  } else if(nearestWall) spawnImpact(nearestWall.point);
 }
-function damageCreature(creature, amount) {
-  const data = creature.userData;
-  data.hp -= amount;
+function damageCreature(creature,amount,headshot=false) {
+  const data=creature.userData;
+  if(!data || data.hp<=0)return;
+  data.hp-=amount;
+  ecto+=headshot?20:10;
   playSfx('hit');
-  if (data.hp <= 0) {
-    killCreature(creature);
-  } else {
-    data.staggerTimer = STAGGER_TIME;
-    data.state = 'SEARCH';
-    data.searchTimer = STAGGER_TIME;
-  }
+  data.staggerTimer=headshot?0.22:0.34;
+  data.state='CHASE';
+  data.searchTimer=0;
+  data.lastSeenPlayerPos.copy(player.pos);
+  if(data.hp<=0)killCreature(creature);
+  updateHUD();
 }
+
 
 function killCreature(creature) {
+  if(!creatures.includes(creature))return;
+  const data=creature.userData;
+  const position=creature.position.clone();
   scene.remove(creature);
-  const idx = creatures.indexOf(creature);
-  if (idx !== -1) creatures.splice(idx, 1);
+  const idx=creatures.indexOf(creature);
+  if(idx!==-1)creatures.splice(idx,1);
   kills++;
-  if (!creature.userData.rewarded) {
-    ecto += 1;
-    creature.userData.rewarded = true;
-    showToast('Manifestation banished · +1 ectoplasm.');
-  } else {
-    showToast('Manifestation dispersed.');
-  }
-  defeatedCreatures.push(creature);
+  ecto+=90+roundNumber*8+(data.isBoss?500:0);
+  salvage+=data.type==='brute'?3:1;
+  if(Math.random()<(perks.scavenger?0.52:0.28))addWorldPickup('essence',position.x,position.z,1);
+  if(data.type==='brute' && Math.random()<0.65)addWorldPickup('salvage',position.x+1.2,position.z+0.8,2);
+  data.rewarded=true;
+  showToast(data.isBoss?'WARDEN DOWN · +500 Essence':'Undead down · Essence and salvage recovered.');
   saveGame();
   updateHUD();
 }
-
 function spawnImpact(point) {
   const geo = new THREE.SphereGeometry(0.05, 4, 4);
   const mat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
@@ -2634,6 +2640,7 @@ function updatePlayer(dt) {
 }
 function updateAnchors(dt) {
   if (gameState !== 'playing') return;
+  const atStation = updateWorldInteractables(dt);
 
   nearestAnchor = null;
   let nearestDist = Infinity;
@@ -2659,8 +2666,15 @@ function updateAnchors(dt) {
     angle = Math.atan2(Math.sin(angle), Math.cos(angle));
     const direction = Math.abs(angle) < 0.48 ? 'AHEAD' : angle > 0 ? 'RIGHT' : 'LEFT';
     beacon.textContent = `WARD BEACON · ${targetDist.toFixed(0)}M · ${direction}`;
+  } else if (litAnchors >= ANCHOR_COUNT) {
+    const finale=worldStations.find(s=>s.kind==='seal');
+    const dx=finale.position.x-player.pos.x,dz=finale.position.z-player.pos.z;
+    const angle=Math.atan2(dx,-dz)-player.yaw;
+    const normal=Math.atan2(Math.sin(angle),Math.cos(angle));
+    const direction=Math.abs(normal)<0.48?'AHEAD':normal>0?'RIGHT':'LEFT';
+    beacon.textContent=`RADIO TOWER · ${finale.position.distanceTo(player.pos).toFixed(0)}M · ${direction}`;
   } else {
-    beacon.textContent = 'ALL WARDS LIT · THE BREACH IS OPEN';
+    beacon.textContent = 'ALL FIELD RELAYS RESTORED';
   }
 
   const prompt = document.getElementById('interact-prompt');
@@ -2672,6 +2686,8 @@ function updateAnchors(dt) {
   } else if (channeling) {
     prompt.classList.add('show');
     prompt.innerHTML = 'Channeling… stay close';
+  } else if (atStation) {
+    prompt.classList.add('show');
   } else {
     prompt.classList.remove('show');
   }
