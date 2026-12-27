@@ -437,7 +437,7 @@
       </label>
     </div>
     <button id="start-btn" class="btn" type="button">Enter the House</button>
-    <div class="hint">
+    <div class="hint" id="controls-hint">
       <kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump<br>
       <kbd>E</kbd> hold to channel · <kbd>F</kbd> flashlight · <kbd>Click</kbd> fire · <kbd>Esc</kbd> pause · <kbd>M</kbd> sound
     </div>
@@ -459,7 +459,7 @@
     <p id="gameover-msg">The manifestations consumed you.</p>
     <div class="results-grid" aria-live="polite">
       <div class="result-cell"><strong id="result-time">00:00</strong><span>Run time</span></div>
-      <div class="result-cell"><strong id="result-kills">0</strong><span>Staggered</span></div>
+      <div class="result-cell"><strong id="result-kills">0</strong><span>Banished</span></div>
       <div class="result-cell"><strong id="result-wards">0 / 3</strong><span>Wards lit</span></div>
       <div class="result-cell"><strong id="result-best">—</strong><span>Best clear</span></div>
     </div>
@@ -710,6 +710,10 @@ function init() {
   touchMode = (navigator.maxTouchPoints > 0) ||
     (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   document.body.classList.toggle('touch-device', touchMode);
+  const controlsHint = document.getElementById('controls-hint');
+  if (touchMode && controlsHint) {
+    controlsHint.textContent = 'Left stick move · drag the right side to look · hold LIGHT near a ward · FIRE to stagger · LAMP to toggle';
+  }
 
   const difficultySelect = document.getElementById('difficulty-select');
   const sensitivitySelect = document.getElementById('sensitivity-select');
@@ -1311,6 +1315,7 @@ function setupInput() {
     keys[e.code] = true;
     if (e.repeat || wasDown) return;
     if (e.code === 'Escape' && gameState === 'playing') pauseGame();
+    else if (e.code === 'Escape' && gameState === 'paused') resumeGame();
     if (e.code === 'KeyC' && gameState === 'playing') player.crouching = !player.crouching;
     if (e.code === 'KeyF' && gameState === 'playing') toggleFlashlight();
     if (e.code === 'KeyM') toggleAudio();
@@ -1685,8 +1690,6 @@ function gameOver(win) {
   gameState = 'gameover';
   clearInputState();
   if (document.pointerLockElement) document.exitPointerLock();
-  runDuration = runStartedAt ? (performance.now() - runStartedAt) / 1000 : 0;
-
   const screen = document.getElementById('gameover-screen');
   const title = document.getElementById('gameover-title');
   const msg = document.getElementById('gameover-msg');
@@ -1717,7 +1720,7 @@ function gameOver(win) {
   upg.style.display = 'block';
   screen.classList.remove('hidden');
   document.getElementById('hud').classList.remove('active');
-  window.setTimeout(suspendAudio, win ? 1350 : 450);
+  window.setTimeout(suspendAudio, 1350);
 }
 function shoot() {
   if (gameState !== 'playing' || fireTimer > 0) return;
@@ -2003,6 +2006,7 @@ function startHuntPhase() {
   document.getElementById('objective-text').textContent =
     `Survive the ${Math.ceil(huntTimer)}-second hunt. Keep moving.`;
   playSfx('hunt');
+  if (ambientGain && audioContext) ambientGain.gain.setTargetAtTime(0.075, audioContext.currentTime, 0.3);
 
   // The house returns some banished manifestations once. They never pay twice.
   let returned = 0;
@@ -2059,6 +2063,7 @@ function updateHuntPhase(dt) {
       l.speed = 1.2 + Math.random() * 2.2;
     }
 
+    if (ambientGain && audioContext) ambientGain.gain.setTargetAtTime(0.045, audioContext.currentTime, 0.5);
     if (litAnchors >= ANCHOR_COUNT) {
       finishSealing();
     } else {
@@ -2247,6 +2252,7 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
 
   if (gameState === 'playing') {
+    runDuration += dt;
     updatePlayer(dt);
     updateAnchors(dt);
     updateHuntPhase(dt);
