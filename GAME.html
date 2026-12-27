@@ -347,6 +347,9 @@
   #objective-box { max-width:320px; padding:12px 14px; border-left:2px solid rgba(216,155,94,.55); background:linear-gradient(90deg,rgba(0,0,0,.45),transparent); }
   #vitals { padding:10px 12px; border-radius:5px; background:rgba(0,0,0,.38); }
   #ammo-box { padding:9px 13px; min-width:82px; border-radius:5px; background:rgba(0,0,0,.42); }
+  #field-report-progress { margin-top:8px; color:#91887d; font-size:.58rem; letter-spacing:.14em; }
+  #field-report-progress strong { color:#d5a16c; font-weight:500; }
+  .touch-device #field-report-progress { font-size:.46rem; }
   #crosshair { filter:drop-shadow(0 0 3px #000); }
   #touch-controls, #look-zone { display:none; }
   .touch-device #look-zone {
@@ -487,7 +490,7 @@
     <button id="start-btn" class="btn" type="button">Enter the House</button>
     <div class="hint" id="controls-hint">
       <kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump<br>
-      <kbd>E</kbd> hold to channel · <kbd>F</kbd> flashlight · <kbd>Click</kbd> fire · <kbd>Esc</kbd> pause · <kbd>M</kbd> sound
+      <kbd>E</kbd> interact · <kbd>R</kbd> reload · <kbd>1–4</kbd> weapons · <kbd>G</kbd> shock charge · <kbd>RMB</kbd> aim · <kbd>Esc</kbd> pause
     </div>
   </div>
 
@@ -543,6 +546,7 @@
         <div class="anchor-dot" id="anchor-dot-1"></div>
         <div class="anchor-dot" id="anchor-dot-2"></div>
       </div>
+      <div id="field-report-progress">FIELD REPORTS <strong id="field-report-count">0 / 4</strong></div>
     </div>
 
     <div id="round-panel">
@@ -597,6 +601,7 @@
         <button id="touch-jump" class="touch-action" type="button">JUMP</button>
         <button id="touch-flash" class="touch-action" type="button">LAMP</button>
         <button id="touch-crouch" class="touch-action" type="button">CROUCH</button>
+        <button id="touch-shock" class="touch-action primary" type="button">SHOCK <span id="shock-count">1</span></button>
       </div>
     </div>
   </div>  </div>
@@ -1284,7 +1289,7 @@ function addStation(kind,name,x,z,color,cost=0,description='',scrapCost=0) {
   return station;
 }
 
-function addWorldPickup(kind,x,z,amount=1) {
+function addWorldPickup(kind,x,z,amount=1,id=null) {
   const group=new THREE.Group();
   const colors={ammo:0xd08b39,medkit:0xb94b3e,salvage:0x7f9b9c,essence:0x73b9c2,battery:0xd5b75e,shock:0x74d8e5,intel:0xd7c17a};
   const mat=new THREE.MeshStandardMaterial({color:colors[kind]||0xd0b37c,emissive:colors[kind]||0xd0b37c,emissiveIntensity:0.2,metalness:0.28,roughness:0.55});
@@ -1306,8 +1311,7 @@ function addWorldPickup(kind,x,z,amount=1) {
   const glow=new THREE.PointLight(colors[kind]||0xd0b37c,0.5,4,2);
   glow.position.y=0.5; group.add(glow);
   group.position.set(x,0,z); scene.add(group);
-  const id=kind==='intel'?(arguments.length>4?arguments[4]:null):null;
-  const alreadyFound=id && intelFound.includes(id);
+  const alreadyFound=kind==='intel' && id && intelFound.includes(id);
   group.visible=!alreadyFound;
   worldPickups.push({kind,amount,id,group,position:group.position,available:!alreadyFound,respawn:0,phase:Math.random()*6});
 }
@@ -1398,6 +1402,54 @@ function collectWorldPickup(pickup) {
   saveGame();
 }
 
+
+function useShockCharge() {
+  if(gameState!=='playing' || shockCooldown>0)return;
+  if(shockCharges<=0){showToast('No shock charges · search supply caches.');return;}
+  shockCharges--;
+  shockCooldown=0.9;
+  const direction=new THREE.Vector3(-Math.sin(player.yaw),0,-Math.cos(player.yaw));
+  const center=player.pos.clone().add(direction.multiplyScalar(4.6));
+  const affected=[...creatures].filter(enemy=>enemy.position.distanceTo(center)<10.5);
+  for(const enemy of affected){
+    damageCreature(enemy,30+roundNumber*2,false);
+    if(enemy.userData){
+      enemy.userData.staggerTimer=Math.max(enemy.userData.staggerTimer,1.8);
+      enemy.userData.state='SEARCH';
+      enemy.userData.searchTimer=2.2;
+    }
+  }
+  const ringMat=new THREE.MeshBasicMaterial({color:0x73dce7,transparent:true,opacity:0.88,side:THREE.DoubleSide});
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(1,0.075,8,48),ringMat);
+  ring.rotation.x=Math.PI/2;
+  ring.position.set(center.x,0.09,center.z);
+  scene.add(ring);
+  const flash=new THREE.PointLight(0x63d9e5,2.5,22,1.8);
+  flash.position.set(center.x,1.5,center.z);
+  scene.add(flash);
+  shockEffects.push({ring,flash,life:0.68,maxLife:0.68});
+  playSfx('shock');
+  showToast(`Shockwave · ${affected.length} hostiles caught in the blast.`);
+  updateHUD();
+  saveGame();
+}
+
+function updateShockEffects(dt) {
+  for(let i=shockEffects.length-1;i>=0;i--){
+    const effect=shockEffects[i];
+    effect.life-=dt;
+    const progress=1-Math.max(0,effect.life)/effect.maxLife;
+    const scale=0.8+progress*10.5;
+    effect.ring.scale.set(scale,scale,scale);
+    effect.ring.material.opacity=Math.max(0,effect.life/effect.maxLife)*0.85;
+    effect.flash.intensity=Math.max(0,effect.life/effect.maxLife)*2.5;
+    if(effect.life<=0){
+      scene.remove(effect.ring);scene.remove(effect.flash);
+      effect.ring.geometry.dispose();effect.ring.material.dispose();
+      shockEffects.splice(i,1);
+    }
+  }
+}
 
 function useWorldStation(station) {
   if (!station || interactCooldown>0) return;
@@ -1938,6 +1990,7 @@ function playSfx(kind) {
     anchor: { start: 250, end: 860, duration: 0.55, volume: 0.18, type: 'sine' },
     hunt:   { start: 112, end: 54, duration: 0.7, volume: 0.2, type: 'square' },
     damage: { start: 92, end: 38, duration: 0.24, volume: 0.2, type: 'triangle' },
+    shock:  { start: 880, end: 96, duration: 0.62, volume: 0.23, type: 'sawtooth' },
     death:  { start: 190, end: 28, duration: 1.1, volume: 0.24, type: 'sine' },
     win:    { start: 310, end: 920, duration: 1.25, volume: 0.2, type: 'sine' }
   };
@@ -2094,6 +2147,7 @@ function setupInput() {
     if (e.code === 'KeyF' && gameState === 'playing') toggleFlashlight();
     if (e.code === 'KeyE' && gameState === 'playing') interactPressed = true;
     if (e.code === 'KeyR' && gameState === 'playing') beginReload();
+    if (e.code === 'KeyG' && gameState === 'playing') useShockCharge();
     if (e.code === 'Digit1' && gameState === 'playing') switchWeapon('service');
     if (e.code === 'Digit2' && gameState === 'playing') switchWeapon('carbine');
     if (e.code === 'Digit3' && gameState === 'playing') switchWeapon('shotgun');
@@ -2299,6 +2353,7 @@ function setupTouchControls() {
   };
   bindHold('touch-fire', () => { touchShoot = true; shoot(); }, () => { touchShoot = false; });
   bindHold('touch-interact', () => { touchInteract = true; interactPressed = true; }, () => { touchInteract = false; interactPressed = false; });
+  bindHold('touch-shock', () => useShockCharge(), () => {});
   bindHold('touch-sprint', () => { touchSprint = true; }, () => { touchSprint = false; });
   bindHold('touch-jump', () => { touchJump = true; }, () => { touchJump = false; });
 
@@ -3086,6 +3141,8 @@ function animate() {
   }else{
     updateLights(dt);
   }
+  if(shockCooldown>0)shockCooldown=Math.max(0,shockCooldown-dt);
+  updateShockEffects(dt);
   updateWeapon(dt);
   updateAtmosphere(dt);
   renderer.render(scene,camera);
