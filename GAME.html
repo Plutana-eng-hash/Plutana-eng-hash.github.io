@@ -606,7 +606,7 @@ const FIRE_COOLDOWN = 0.35;
 const BULLET_DAMAGE = 1;
 const STAGGER_TIME = 3.5;
 
-const CREATURE_COUNT = 6;
+const MAX_ACTIVE_ENEMIES = 12;
 const CREATURE_HP = 3;
 
 const ANCHOR_COUNT = 3;
@@ -659,6 +659,19 @@ let audioEnabled = true;
 let weaponGroup = null, muzzleFlash = null, muzzleLight = null;
 let weaponRecoil = 0, muzzleTimer = 0;
 let dustField = null;
+let roundNumber = 0, roundActive = false, enemiesToSpawn = 0, spawnWaveTimer = 0, intermissionTimer = 0;
+let salvage = 0, finalSealUnlocked = false, finalBossSpawned = false;
+let worldStations = [], worldPickups = [], nearestStation = null;
+let interactPressed = false, interactCooldown = 0;
+let currentWeapon = 'service', weaponInventory = {
+  service: { name:'Service Pistol', damage:2, magazine:12, ammo:12, reserve:72, maxReserve:120, fireDelay:0.28, pellets:1, tier:0, automatic:false },
+  carbine: { name:'Ranger Carbine', damage:2.4, magazine:30, ammo:30, reserve:120, maxReserve:240, fireDelay:0.105, pellets:1, tier:0, automatic:true },
+  shotgun: { name:'Coach Shotgun', damage:1.6, magazine:6, ammo:6, reserve:36, maxReserve:60, fireDelay:0.78, pellets:7, tier:0, automatic:false },
+  arc: { name:'Storm Arc', damage:5, magazine:18, ammo:18, reserve:72, maxReserve:144, fireDelay:0.18, pellets:1, tier:0, automatic:true }
+};
+let reloadTimer = 0, isReloading = false, adsActive = false, weaponBob = 0;
+let perks = { vitality:false, quickHands:false, fleet:false, scavenger:false, secondWind:false };
+let playerDowns = 0;
 
 function difficultyProfile() {
   return DIFFICULTIES[difficulty] || DIFFICULTIES.standard;
@@ -682,6 +695,8 @@ function loadSave() {
     runsPlayed = Math.max(0, Math.floor(Number(data.runsPlayed) || 0));
     wins = Math.max(0, Math.floor(Number(data.wins) || 0));
     bestTime = Number.isFinite(data.bestTime) && data.bestTime > 0 ? data.bestTime : 0;
+    salvage = Math.max(0, Math.floor(Number(data.salvage) || 0));
+    perks = { ...perks, ...(data.perks && typeof data.perks === 'object' ? data.perks : {}) };
   } catch (e) {}
 }
 
@@ -689,7 +704,7 @@ function saveGame() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       ecto, upgrades, difficulty, mouseSensitivity, audioEnabled,
-      runsPlayed, wins, bestTime
+      runsPlayed, wins, bestTime, salvage, perks
     }));
   } catch (e) {}
 }
@@ -740,10 +755,10 @@ function init() {
   });
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0a0a12);
-  scene.fog = new THREE.FogExp2(0x0a0a12, 0.018);
+  scene.background = new THREE.Color(0x151a1c);
+  scene.fog = new THREE.FogExp2(0x151a1c, 0.0048);
 
-  camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 200);
+  camera = new THREE.PerspectiveCamera(76, innerWidth / innerHeight, 0.1, 420);
   camera.position.set(0, 1.65, 0);
   camera.rotation.order = 'YXZ';
 
@@ -1100,9 +1115,9 @@ function buildHouse() {
 
 function spawnAnchors() {
   const positions = [
-    new THREE.Vector3(-9, 0.15, -9),
-    new THREE.Vector3(9, 0.15, -9),
-    new THREE.Vector3(-9, 0.15, 9),
+    new THREE.Vector3(-55, 0.15, -45),
+    new THREE.Vector3(55, 0.15, -45),
+    new THREE.Vector3(-55, 0.15, 55),
   ];
 
   for (let i = 0; i < positions.length; i++) {
@@ -1157,40 +1172,41 @@ function spawnAnchors() {
 }
 
 function setupLighting() {
-  const hemi = new THREE.HemisphereLight(0x667799, 0x111111, 0.7);
+  const hemi = new THREE.HemisphereLight(0x9baec0, 0x343729, 1.0);
   scene.add(hemi);
-
-  const ambient = new THREE.AmbientLight(0x404050, 0.4);
+  const ambient = new THREE.AmbientLight(0x6b7580, 0.52);
   scene.add(ambient);
+  const sun = new THREE.DirectionalLight(0xffd4a0, 1.75);
+  sun.position.set(-62, 95, -35);
+  sun.castShadow = !touchMode;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -100;
+  sun.shadow.camera.right = 100;
+  sun.shadow.camera.top = 100;
+  sun.shadow.camera.bottom = -100;
+  scene.add(sun);
 
   const lightDefs = [
-    { x: -9, z: -9, intensity: 4.0, dist: 26, decay: 1.0 },
-    { x: 9, z: -9, intensity: 4.0, dist: 26, decay: 1.0 },
-    { x: -9, z: 9, intensity: 4.0, dist: 26, decay: 1.0 },
-    { x: 9, z: 9, intensity: 4.0, dist: 26, decay: 1.0 },
-    { x: 0, z: 0, intensity: 3.5, dist: 46, decay: 0.8 },
+    { x: 4, z: 4, intensity: 3.2, dist: 23, decay: 1.2 },
+    { x: -55, z: -45, intensity: 2.2, dist: 22, decay: 1.2 },
+    { x: 55, z: -45, intensity: 2.2, dist: 22, decay: 1.2 },
+    { x: -55, z: 55, intensity: 2.2, dist: 22, decay: 1.2 },
+    { x: 55, z: 55, intensity: 2.7, dist: 30, decay: 1.2 }
   ];
-
   for (const def of lightDefs) {
-    const light = new THREE.PointLight(0xffb070, def.intensity, def.dist, def.decay);
-    light.position.set(def.x, 3.2, def.z);
-    light.castShadow = false;
+    const light = new THREE.PointLight(0xffb879, def.intensity, def.dist, def.decay);
+    light.position.set(def.x, 3.5, def.z);
     scene.add(light);
-
     const fixture = new THREE.Mesh(
-      new THREE.SphereGeometry(0.14, 6, 6),
-      new THREE.MeshBasicMaterial({ color: 0xffb070 })
+      new THREE.SphereGeometry(0.16, 7, 7),
+      new THREE.MeshBasicMaterial({ color: 0xffb879 })
     );
     fixture.position.copy(light.position);
     scene.add(fixture);
-
     lights.push({
-      light,
-      fixture,
-      baseIntensity: def.intensity,
-      phase: Math.random() * Math.PI * 2,
-      speed: 1.2 + Math.random() * 2.2,
-      flickerAmount: 0.25 + Math.random() * 0.3,
+      light, fixture, baseIntensity:def.intensity,
+      phase:Math.random()*Math.PI*2, speed:1.0+Math.random()*1.8,
+      flickerAmount:0.12+Math.random()*0.2
     });
   }
 }
@@ -1890,10 +1906,10 @@ function restartGame() {
   anchors = [];
   defeatedCreatures = [];
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0a0a12);
-  scene.fog = new THREE.FogExp2(0x0a0a12, 0.018);
+  scene.background = new THREE.Color(0x151a1c);
+  scene.fog = new THREE.FogExp2(0x151a1c, 0.0048);
 
-  camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 200);
+  camera = new THREE.PerspectiveCamera(76, innerWidth / innerHeight, 0.1, 420);
   camera.position.set(0, 1.65, 0);
   camera.rotation.order = 'YXZ';
 
