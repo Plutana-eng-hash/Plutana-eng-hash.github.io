@@ -1502,30 +1502,52 @@ function toggleFlashlight() {
 }
 
 function requestLock() {
+  if (touchMode || !renderer || !renderer.domElement || !renderer.domElement.requestPointerLock) return;
   try {
-    const p = renderer.domElement.requestPointerLock();
-    if (p && typeof p.catch === 'function') p.catch(() => {});
-  } catch (err) {}
+    const result = renderer.domElement.requestPointerLock();
+    if (result && typeof result.catch === 'function') {
+      result.catch(() => showToast('Mouse capture was blocked. Click the game to try again.'));
+    }
+  } catch (err) {
+    showToast('Mouse capture is unavailable in this browser.');
+  }
 }
 
 function startGame() {
   if (gameState === 'playing') return;
+  const difficultySelect = document.getElementById('difficulty-select');
+  const sensitivitySelect = document.getElementById('sensitivity-select');
+  const audioCheck = document.getElementById('audio-check');
+  if (difficultySelect && DIFFICULTIES[difficultySelect.value]) difficulty = difficultySelect.value;
+  if (sensitivitySelect) mouseSensitivity = Number(sensitivitySelect.value) || 1;
+  if (audioCheck) audioEnabled = audioCheck.checked;
+
   gameState = 'playing';
   document.getElementById('start-screen').classList.add('hidden');
   document.getElementById('hud').classList.add('active');
-  requestLock();
+  if (!touchMode) requestLock();
+  resumeAudio();
 
   player.pos.set(0, 0, 0);
   player.vel.set(0, 0, 0);
+  player.yaw = 0;
+  player.pitch = 0;
   player.health = 100;
   player.stamina = 100;
   player.crouching = false;
+  player.eyeHeight = 1.65;
 
   batteryMax = currentBatteryMax();
   battery = batteryMax;
+  flashlightOn = true;
+  flashlight.intensity = 7;
   ammo = currentAmmoMax();
   kills = 0;
   fireTimer = 0;
+  weaponRecoil = 0;
+  muzzleTimer = 0;
+  muzzleFlash.visible = false;
+  muzzleLight.intensity = 0;
 
   litAnchors = 0;
   huntPhase = false;
@@ -1533,48 +1555,64 @@ function startGame() {
   channeling = false;
   channelProgress = 0;
   channelAnchor = null;
+  nearestAnchor = null;
+  defeatedCreatures = [];
+  runStartedAt = performance.now();
+  runDuration = 0;
+  runsPlayed++;
+  hudRefreshTimer = 0;
+  clearInputState();
 
   for (const a of anchors) {
     a.userData.lit = false;
     a.userData.flame.material.color.set(0xffaa55);
     a.userData.glow.intensity = 0;
   }
-
   for (let i = 0; i < ANCHOR_COUNT; i++) {
     document.getElementById(`anchor-dot-${i}`).className = 'anchor-dot';
   }
 
-  document.getElementById('objective-text').textContent = 'Find and light the ritual anchors.';
+  document.getElementById('objective-text').textContent = 'Locate the first ward. Follow the beacon.';
   document.getElementById('hunt-timer').classList.remove('active');
   document.getElementById('channel-bar').classList.remove('active');
   document.getElementById('ecto-count').textContent = ecto;
-
+  saveGame();
   updateHUD();
+  updateSoundButtons();
+  showToast(touchMode ? 'Use the left stick to move. Drag the right side to look.' : 'Find the first ward. Your beacon points the way.');
 }
-
 function pauseGame() {
   if (gameState !== 'playing') return;
   gameState = 'paused';
-  document.exitPointerLock();
+  clearInputState();
+  if (document.pointerLockElement) document.exitPointerLock();
   document.getElementById('pause-screen').classList.remove('hidden');
+  suspendAudio();
 }
-
 function resumeGame() {
   if (gameState !== 'paused') return;
   gameState = 'playing';
   document.getElementById('pause-screen').classList.add('hidden');
-  requestLock();
+  resumeAudio();
+  if (!touchMode) requestLock();
 }
-
 function restartGame() {
-  creatures.forEach(c => scene.remove(c));
+  // Dispose GPU resources from the previous run before rebuilding the house.
+  if (scene) {
+    scene.traverse(object => {
+      if (object.geometry) object.geometry.dispose();
+      if (object.material) {
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) material.dispose();
+      }
+    });
+  }
   creatures = [];
   colliders = [];
   wallMeshes = [];
   lights = [];
   anchors = [];
-  scene.clear();
-
+  defeatedCreatures = [];
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0a0a12);
   scene.fog = new THREE.FogExp2(0x0a0a12, 0.018);
@@ -1592,41 +1630,62 @@ function restartGame() {
 
   gameState = 'playing';
   document.getElementById('gameover-screen').classList.add('hidden');
+  document.getElementById('pause-screen').classList.add('hidden');
   document.getElementById('hud').classList.add('active');
   document.getElementById('upgrade-area').style.display = 'none';
 
   batteryMax = currentBatteryMax();
   battery = batteryMax;
+  flashlightOn = true;
+  flashlight.intensity = 7;
   ammo = currentAmmoMax();
   kills = 0;
   fireTimer = 0;
+  weaponRecoil = 0;
+  muzzleTimer = 0;
   litAnchors = 0;
   huntPhase = false;
   huntTimer = 0;
   channeling = false;
   channelProgress = 0;
   channelAnchor = null;
+  nearestAnchor = null;
+  runStartedAt = performance.now();
+  runDuration = 0;
+  runsPlayed++;
+  hudRefreshTimer = 0;
+  clearInputState();
 
-  for (const a of anchors) {
-    a.userData.lit = false;
-    a.userData.flame.material.color.set(0xffaa55);
-    a.userData.glow.intensity = 0;
-  }
   for (let i = 0; i < ANCHOR_COUNT; i++) {
     document.getElementById(`anchor-dot-${i}`).className = 'anchor-dot';
   }
-  document.getElementById('objective-text').textContent = 'Find and light the ritual anchors.';
+  document.getElementById('objective-text').textContent = 'Locate the first ward. Follow the beacon.';
+  document.getElementById('beacon-readout').textContent = 'WARD BEACON · SEARCHING';
   document.getElementById('hunt-timer').classList.remove('active');
   document.getElementById('channel-bar').classList.remove('active');
 
+  saveGame();
   updateHUD();
-  requestLock();
+  resumeAudio();
+  updateSoundButtons();
+  if (!touchMode) requestLock();
+  showToast('A new attempt begins. The house remembers you.');
   refreshUpgradeUI();
+}
+function formatTime(seconds) {
+  const safe = Math.max(0, Math.floor(seconds || 0));
+  const minutes = Math.floor(safe / 60);
+  const remainder = safe % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
 }
 
 function gameOver(win) {
+  if (gameState === 'gameover') return;
   gameState = 'gameover';
-  document.exitPointerLock();
+  clearInputState();
+  if (document.pointerLockElement) document.exitPointerLock();
+  runDuration = runStartedAt ? (performance.now() - runStartedAt) / 1000 : 0;
+
   const screen = document.getElementById('gameover-screen');
   const title = document.getElementById('gameover-title');
   const msg = document.getElementById('gameover-msg');
@@ -1634,20 +1693,31 @@ function gameOver(win) {
 
   if (win) {
     title.textContent = 'BREACH SEALED';
-    msg.textContent = 'The house falls silent. Dawn is close.';
-    upg.style.display = 'block';
+    msg.textContent = 'All three wards held. The house is quiet again. Ectoplasm reward: +5.';
+    ecto += 5;
+    wins++;
+    if (!bestTime || runDuration < bestTime) bestTime = runDuration;
+    playSfx('win');
   } else {
-    title.textContent = 'YOU DIED';
-    msg.textContent = 'The manifestations consumed you.';
-    upg.style.display = 'block';
+    title.textContent = 'THE HOUSE CLAIMED YOU';
+    msg.textContent = 'The wards went dark. Recover, improve your kit, and try to finish the ritual.';
+    playSfx('death');
   }
 
+  document.getElementById('result-time').textContent = formatTime(runDuration);
+  document.getElementById('result-kills').textContent = String(kills);
+  document.getElementById('result-wards').textContent = `${litAnchors} / ${ANCHOR_COUNT}`;
+  document.getElementById('result-best').textContent = bestTime ? formatTime(bestTime) : '—';
+
   saveGame();
+  updateHUD();
   refreshUpgradeUI();
+  updateSoundButtons();
+  upg.style.display = 'block';
   screen.classList.remove('hidden');
   document.getElementById('hud').classList.remove('active');
+  suspendAudio();
 }
-
 function shoot() {
   if (gameState !== 'playing' || ammo <= 0 || fireTimer > 0) return;
   ammo--;
