@@ -2337,29 +2337,21 @@ function resumeGame() {
   if (!touchMode) requestLock();
 }
 function restartGame() {
-  // Dispose GPU resources from the previous run before rebuilding the house.
-  if (scene) {
-    scene.traverse(object => {
-      if (object.geometry) object.geometry.dispose();
-      if (object.material) {
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        for (const material of materials) material.dispose();
-      }
+  // Release scene resources, then rebuild the county for a clean new run.
+  if(scene){
+    scene.traverse(object=>{
+      if(object.geometry)object.geometry.dispose();
+      if(object.material)(Array.isArray(object.material)?object.material:[object.material]).forEach(m=>m.dispose());
     });
   }
-  creatures = [];
-  colliders = [];
-  wallMeshes = [];
-  lights = [];
-  anchors = [];
-  defeatedCreatures = [];
-  scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x151a1c);
-  scene.fog = new THREE.FogExp2(0x151a1c, 0.0048);
-
-  camera = new THREE.PerspectiveCamera(76, innerWidth / innerHeight, 0.1, 420);
-  camera.position.set(0, 1.65, 0);
-  camera.rotation.order = 'YXZ';
+  creatures=[];colliders=[];wallMeshes=[];lights=[];anchors=[];worldStations=[];worldPickups=[];
+  defeatedCreatures=[];dustField=null;weaponGroup=null;muzzleFlash=null;muzzleLight=null;
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x151a1c);
+  scene.fog=new THREE.FogExp2(0x151a1c,0.0048);
+  camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,0.1,420);
+  camera.position.set(0,1.65,0);
+  camera.rotation.order='YXZ';
 
   buildHouse();
   setupLighting();
@@ -2370,48 +2362,12 @@ function restartGame() {
   spawnCreatures();
   setupFlashlight();
 
-  gameState = 'playing';
+  gameState='menu';
   document.getElementById('gameover-screen').classList.add('hidden');
   document.getElementById('pause-screen').classList.add('hidden');
-  document.getElementById('hud').classList.add('active');
-  document.getElementById('upgrade-area').style.display = 'none';
-
-  batteryMax = currentBatteryMax();
-  battery = batteryMax;
-  flashlightOn = true;
-  flashlight.intensity = 7;
-  ammo = currentAmmoMax();
-  kills = 0;
-  fireTimer = 0;
-  weaponRecoil = 0;
-  muzzleTimer = 0;
-  litAnchors = 0;
-  huntPhase = false;
-  huntTimer = 0;
-  channeling = false;
-  channelProgress = 0;
-  channelAnchor = null;
-  nearestAnchor = null;
-  runStartedAt = performance.now();
-  runDuration = 0;
-  runsPlayed++;
-  hudRefreshTimer = 0;
-  clearInputState();
-
-  for (let i = 0; i < ANCHOR_COUNT; i++) {
-    document.getElementById(`anchor-dot-${i}`).className = 'anchor-dot';
-  }
-  document.getElementById('objective-text').textContent = 'Locate the first ward. Follow the beacon.';
-  document.getElementById('beacon-readout').textContent = 'WARD BEACON · SEARCHING';
-  document.getElementById('hunt-timer').classList.remove('active');
-  document.getElementById('channel-bar').classList.remove('active');
-
-  saveGame();
-  updateHUD();
-  resumeAudio();
-  updateSoundButtons();
-  if (!touchMode) requestLock();
-  showToast('A new attempt begins. The house remembers you.');
+  document.getElementById('upgrade-area').style.display='none';
+  startGame();
+  if(!touchMode)requestLock();
   refreshUpgradeUI();
 }
 function formatTime(seconds) {
